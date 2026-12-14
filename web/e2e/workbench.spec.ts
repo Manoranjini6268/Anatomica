@@ -156,3 +156,44 @@ test("settings: budgets are enforced and cleanup works", async ({ page, request 
   await page.getByRole("button", { name: /Clear cache/ }).click();
   await expect(page.locator(".notice")).toContainText("artifact_bytes");
 });
+
+test("circuits: candidates, joint intervention, paths and annotations", async ({ page }) => {
+  await open(page, "circuits");
+  await page.getByLabel("Name").fill("e2e circuit");
+  await page.getByLabel("Clean prompt").fill("the capital of France is");
+  await page.getByLabel("Corrupted prompt").fill("the capital of Italy is");
+  await page.getByLabel("Target token").fill("Paris");
+  await page.getByLabel("Alternative token").fill("Rome");
+  await page.getByLabel("Top heads").fill("3");
+  await page.getByLabel("Max paths").fill("4");
+  await page.getByRole("button", { name: "Find candidates" }).click();
+
+  await expect(page.getByRole("note")).toContainText("None of this establishes a circuit");
+  await expect(page.getByText(/Heads \(top 3 by \|head patching delta\|\)/)).toBeVisible();
+  await expect(page.getByText("Selected (3):")).toBeVisible();
+  await expect(page.getByRole("img", { name: /Candidate paths among 3 heads/ })).toBeVisible();
+
+  // Switch the head map to descriptive DLA and back.
+  await page.getByLabel(/Direct logit attribution, clean run/).check();
+  await expect(page.getByRole("grid", { name: /Direct logit attribution, clean run/ })).toBeVisible();
+
+  // Toggle a head off via the keyboard, then test the reduced set as a new run.
+  const grid = page.getByRole("grid", { name: /Direct logit attribution, clean run/ });
+  const selectedBefore = await page.getByText("Selected (3):").locator("xpath=following-sibling::span[1]").innerText();
+  const [first] = selectedBefore.split(", ");
+  const [, layer, head] = first.match(/L(\d+)H(\d+)/)!.map(Number);
+  await grid.focus();
+  for (let i = 0; i < layer; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < head; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Selected (2):")).toBeVisible();
+  await page.getByRole("button", { name: "Test these heads" }).click();
+  await expect(page.getByText("Heads (user):")).toBeVisible();
+  await expect(page.locator("tbody tr", { hasText: first })).toHaveCount(0);
+
+  // Annotate the experiment.
+  await page.getByLabel("Note about experiment").fill("hypothesis: the remaining heads carry most of the effect");
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(page.getByLabel("Annotations").getByText("the remaining heads carry most of the effect")).toBeVisible();
+  await expect(page.getByLabel("Annotations").locator(".badge.note-hypothesis")).toBeVisible();
+});
