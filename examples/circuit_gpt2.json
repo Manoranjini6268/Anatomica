@@ -1,0 +1,14 @@
+{
+  "name": "Circuit candidates: capital of France vs Italy (GPT-2 small)",
+  "kind": "circuit",
+  "model": "gpt2-small",
+  "seed": 0,
+  "clean_prompt": "The capital of France is",
+  "corrupt_prompt": "The capital of Italy is",
+  "target": " Paris",
+  "alternative": " Rome",
+  "hook": "z",
+  "top_heads": 6,
+  "max_edges": 12,
+  "joint_mode": "patch"
+}
