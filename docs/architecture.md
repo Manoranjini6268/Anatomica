@@ -25,6 +25,7 @@ flowchart TD
 | `jobs.py` | Bounded FIFO, one running job, cancellation, terminal states `completed`/`failed`/`cancelled` |
 | `store.py` | SQLite: `model_revisions`, `experiments`, `runs`, `interventions`, `artifacts`; crash recovery on start-up |
 | `artifacts.py` | Compressed `.npz`, SHA-256 addressed, written to a temp file then `os.replace`d; read with `allow_pickle=False` |
+| `suites.py` | Suite validation, sequential runner thread, aggregation (A9) |
 | `exporting.py` | Export bundles (`manifest.json` + `.npy`) and tolerance-based comparison |
 | `api.py` / `cli.py` | Thin front doors over `workbench.py` |
 
@@ -57,6 +58,9 @@ flowchart TD
 | GET | `/runs/{id}/tensor?name=&layer=&head=` | stored array slice; `name=attention` computes lazily |
 | GET | `/experiments/{id}/export` | zip bundle |
 | GET | `/compare?a=&b=` | reproducibility report |
+| GET/POST | `/suites` | list / start (validates every case first; one suite at a time) |
+| GET | `/suites/examples`, `/suites/{id}` | example definitions; suite with cases and aggregate |
+| POST/DELETE | `/suites/{id}/cancel`, `/suites/{id}` | cancel remaining cases; delete (keeps the case experiments) |
 | GET/POST | `/experiments/{id}/annotations` | human notes on an experiment, run, head or path |
 | DELETE | `/annotations/{id}` | |
 | GET/PUT | `/settings`, GET `/system`, POST `/cleanup` | |
@@ -68,4 +72,6 @@ flowchart TD
 `Run(id, experiment_id, input_ids, baseline_metric, summary, provenance, artifact_refs)` ·
 `Intervention(run_id, layer, position|head, hook, source, metric_delta)` ·
 `Artifact(hash, shape, dtype, relative_path)` ·
-`Annotation(experiment_id, run_id?, label, target, text)` — human-written, exported with the experiment.
+`Annotation(experiment_id, run_id?, label, target, text)` — human-written, exported with the experiment ·
+`Suite(id, name, definition, status)` and `SuiteCase(suite_id, idx, experiment_id, run_id, status, baseline, source, check_result)` —
+a suite only links ordinary experiments; a suite left running by a crash is marked failed on restart.
