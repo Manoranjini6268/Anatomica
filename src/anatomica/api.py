@@ -12,11 +12,12 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import METRIC_DEFINITION, __version__
-from .errors import AnatomicaError
+from .errors import AnatomicaError, InvalidInput
 from .jobs import TERMINAL
 from .schemas import (AnnotationCreate, AttentionRequest, DecodeRequest, ExperimentConfig,
                       LoadModelRequest, PromptRequest, SettingsUpdate)
 from .settings import Settings
+from .suites import SuiteDefinition, example_suites
 from .workbench import Workbench
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -147,6 +148,34 @@ def create_app(settings: Settings | None = None, isolated_worker: bool = True,
     def delete_annotation(aid: str):
         wb().store.delete_annotation(aid)
         return {"deleted": aid}
+
+    # ------------------------------------------------------------- suites
+    @app.get("/suites")
+    def list_suites(limit: int = Query(100, ge=1, le=1000)):
+        return {"suites": wb().store.suites(limit), "running": list(wb()._suites)}
+
+    @app.get("/suites/examples")
+    def list_example_suites():
+        return {"examples": example_suites()}
+
+    @app.post("/suites", status_code=201)
+    def start_suite(body: SuiteDefinition):
+        return wb().start_suite(body.model_dump(mode="json"))
+
+    @app.get("/suites/{sid}")
+    def get_suite(sid: str):
+        return wb().suite(sid)
+
+    @app.post("/suites/{sid}/cancel")
+    def cancel_suite(sid: str):
+        return wb().cancel_suite(sid)
+
+    @app.delete("/suites/{sid}")
+    def delete_suite(sid: str):
+        if sid in wb()._suites:
+            raise InvalidInput("Cancel the suite before deleting it.")
+        wb().store.delete_suite(sid)
+        return {"deleted": sid}
 
     # --------------------------------------------------------------- jobs
     @app.get("/jobs")
