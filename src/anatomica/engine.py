@@ -49,6 +49,10 @@ class TensorCache:
             return
         self._items[key] = value
         self._items.move_to_end(key)
+        self.trim()
+
+    def trim(self) -> None:
+        """Evict least recently used entries until the cache fits its budget."""
         while self.nbytes > self.max_bytes and self._items:
             self._items.popitem(last=False)
 
@@ -75,6 +79,7 @@ class Engine:
     def update_settings(self, settings: Settings) -> None:
         self.settings = settings
         self.cache.max_bytes = settings.max_cache_mb * 2**20
+        self.cache.trim()  # a lowered budget applies to what is already cached
         for adapter in self.adapters.values():
             adapter.max_seq_len = settings.max_seq_len
 
