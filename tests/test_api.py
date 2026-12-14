@@ -188,3 +188,93 @@ def test_annotations_roundtrip_and_export(client):
     assert client.delete(f"/annotations/{notes[1]['id']}").status_code == 200
     assert len(client.get(url).json()["annotations"]) == 1
     assert client.delete(f"/annotations/{notes[1]['id']}").status_code == 404
+
+
+SUITE = {
+    "name": "api-suite",
+    "defaults": {"kind": "patching", "model": "fixture-tiny", "hook": "resid_pre", "seed": 0},
+    "cases": [
+        {"name": "France", "clean_prompt": "the capital of France is", "corrupt_prompt": "the capital of Italy is",
+         "target": "Paris", "alternative": "Rome", "expect": {"clean_gt_corrupt": True}},
+        {"clean_prompt": "the capital of Japan is", "corrupt_prompt": "the capital of Egypt is",
+         "target": "Tokyo", "alternative": "Cairo"},
+        {"name": "bad target", "clean_prompt": "the capital of France is", "corrupt_prompt": "the capital of Italy is",
+         "target": "New York", "alternative": "Rome"},
+    ],
+}
+
+
+def _wait_suite(client, sid, timeout=120):
+    import time
+
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        s = client.get(f"/suites/{sid}").json()
+        if s["status"] != "running":
+            return s
+        time.sleep(0.2)
+    raise AssertionError("suite did not finish")
+
+
+def test_suite_runs_links_runs_and_aggregates(client):
+    started = client.post("/suites", json=SUITE)
+    assert started.status_code == 201
+    s = _wait_suite(client, started.json()["id"])
+    assert s["status"] == "completed"
+    names = [c["name"] for c in s["cases"]]
+    assert names == ["France", "api-suite #2", "bad target"]
+    ok, ok2, bad = s["cases"]
+    assert ok["status"] == ok2["status"] == "ok"
+    # Each case is an ordinary run with its own evidence.
+    run = client.get(f"/runs/{ok['run_id']}").json()
+    assert run["experiment_id"] == ok["experiment_id"]
+    assert run["baseline_metric"] == pytest.approx(ok["baseline"])
+    assert run["summary"]["source_metric"] == pytest.approx(ok["source"])
+    assert ok["check_result"] == ("pass" if ok["source"] > ok["baseline"] else "fail")
+    assert ok2["check_result"] is None
+    # A failing case is recorded as an error without a run and does not stop the suite.
+    assert bad["status"] == "error" and bad["run_id"] is None
+    assert bad["error"]["code"] == "invalid_input"
+    agg = s["aggregate"]
+    assert (agg["n_cases"], agg["n_ok"], agg["n_errors"]) == (3, 2, 1)
+    gaps = sorted(c["source"] - c["baseline"] for c in (ok, ok2))
+    assert agg["clean_minus_corrupt_gap"]["min"] == pytest.approx(gaps[0])
+    assert agg["clean_minus_corrupt_gap"]["max"] == pytest.approx(gaps[1])
+    listed = client.get("/suites").json()
+    assert listed["suites"][0]["id"] == s["id"] and listed["suites"][0]["n_ok"] == 2
+    assert client.delete(f"/suites/{s['id']}").status_code == 200
+    assert client.get(f"/suites/{s['id']}").status_code == 404
+    # Deleting a suite keeps the experiments it created.
+    assert client.get(f"/experiments/{ok['experiment_id']}").status_code == 200
+
+
+def test_suite_validates_every_case_before_running(client):
+    bad = {**SUITE, "cases": SUITE["cases"] + [{"clean_prompt": "x", "kind": "nonsense"}]}
+    r = client.post("/suites", json=bad)
+    assert r.status_code == 422
+    assert "Case 4" in r.json()["error"]["message"]
+    assert client.get("/suites").json()["suites"] == []
+    r = client.post("/suites", json={**SUITE, "cases": [{**SUITE["cases"][0], "expect": {"magic": 1}}]})
+    assert r.status_code == 422 and "unknown expectation" in r.json()["error"]["message"]
+    assert client.post("/suites", json={"name": "empty", "cases": []}).status_code == 422
+
+
+def test_suite_cancel_marks_remaining_cases(client):
+    many = {**SUITE, "cases": [SUITE["cases"][0]] * 30}
+    sid = client.post("/suites", json=many).json()["id"]
+    assert client.post("/suites", json=SUITE).status_code == 422  # one suite at a time
+    client.post(f"/suites/{sid}/cancel")
+    s = _wait_suite(client, sid)
+    assert s["status"] == "cancelled"
+    statuses = {c["status"] for c in s["cases"]}
+    assert statuses <= {"ok", "cancelled"} and "cancelled" in statuses
+    assert all(c["run_id"] for c in s["cases"] if c["status"] == "ok")
+    assert all(c["run_id"] is None for c in s["cases"] if c["status"] == "cancelled")
+
+
+def test_example_suites_listed(client):
+    ex = client.get("/suites/examples").json()["examples"]
+    files = {e["file"] for e in ex}
+    assert {"fixture_sanity.json", "gpt2_capitals.json"} <= files
+    gpt2 = next(e for e in ex if e["file"] == "gpt2_capitals.json")
+    assert gpt2["n_cases"] == 25
