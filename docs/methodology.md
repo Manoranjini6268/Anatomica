@@ -27,6 +27,31 @@ normalise themselves when it is meaningful.
 *Zero ablation* writes zeros instead. Clean and corrupted prompts must tokenise to the same length; the
 UI shows the position-by-position alignment and highlights positions whose tokens differ.
 
+## Circuit exploration (A10)
+
+A `circuit` experiment runs four steps on one clean/corrupted pair and labels each result as either
+descriptive or a single intervention:
+
+| Step | What it computes | Kind |
+|---|---|---|
+| Head patching | Δ when one head's `hook_z` (all positions) takes its clean value in the corrupted run | intervention |
+| Direct logit attribution | each head's `z·W_O` through the final LN (run's own scale) projected on `W_U[:,target] − W_U[:,alt]` | descriptive |
+| Joint intervention | metric with all selected heads patched (or zeroed in the clean run) together, plus leave-one-out runs; *joint − leave-one-out* is a head's contribution **within that set** | intervention |
+| Candidate paths | sender→receiver pairs among the selected heads ranked by weight Q/K/V composition score, each tested by adding `(z_clean − z_corrupt)[sender]·W_O` only to the receiver's query, key or value input | descriptive ranking + intervention |
+
+Heads are the user's choice or the top *k* by |head patching Δ|. Path patching changes exactly one
+direct edge; everything downstream of the receiver is recomputed. Composition scores follow
+TransformerLens's definition but are computed in d_head space (tested equal, ~150× faster on GPT-2).
+
+None of this establishes a circuit. Effects are specific to the prompt pair, metric, model revision and
+dtype, interactions between paths are not captured, and DLA ignores everything downstream of a head.
+Annotations are human notes, stored and exported with the experiment and always displayed as such.
+
+Tests: per-head DLA sums to the layer's attention-output attribution; a one-head joint intervention
+equals that head's patching cell; zero mode equals the zero-ablation sweep; joint patching equals
+hand-written hooks; identical runs give zero path effect; path patching equals a hand-written
+split-QKV hook and leaves the model unchanged afterwards; backward edges are rejected.
+
 ## Logit lens
 
 Row *i* (< n_layers) decodes `blocks.i.hook_resid_pre` through `ln_final` and the unembedding. The last
