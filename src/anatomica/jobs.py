@@ -87,6 +87,11 @@ class Scheduler:
             raise NotFound(f"Job {job_id} not found")
         return job
 
+    def running(self) -> Job | None:
+        """The job currently on the worker, if any."""
+        job_id = self._running
+        return self._jobs.get(job_id) if job_id else None
+
     def list(self) -> list[dict]:
         return [self._jobs[j].summary() for j in reversed(self._order) if j in self._jobs]
 

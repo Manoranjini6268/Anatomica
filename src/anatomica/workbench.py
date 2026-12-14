@@ -41,6 +41,7 @@ class Workbench:
             max_queued=self.settings.max_queued_jobs,
         )
         self.loaded: dict | None = None
+        self._worker_status: dict | None = None
 
     def close(self) -> None:
         self.scheduler.shutdown()
@@ -48,7 +49,19 @@ class Workbench:
 
     # ---------------------------------------------------------------- system
     def system(self) -> dict:
-        status = self.scheduler.run("worker_status", {}, timeout=30)
+        # Never queue a status probe behind a long job: report the last known status instead.
+        running = self.scheduler.running()
+        if running is None:
+            status = self.scheduler.run("worker_status", {}, timeout=30)
+            self._worker_status = status
+            status = {**status, "busy": False}
+        else:
+            status = {
+                **(self._worker_status or {"worker_rss_mb": None, "loaded": [], "cache_bytes": 0,
+                                           "cache_budget_bytes": self.settings.max_cache_mb * 2**20}),
+                "busy": True,
+                "running_job": running.summary(),
+            }
         return {
             "ram": _system_ram(),
             "worker": status,

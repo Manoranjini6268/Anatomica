@@ -147,3 +147,28 @@ def test_sweep_cell_limit(workbench):
     with pytest.raises(Exception) as info:
         workbench.scheduler.run("run_experiment", {"config": PATCH_CFG}, timeout=60)
     assert getattr(info.value, "code", None) == ResourceLimit.code
+
+
+def test_system_does_not_queue_behind_running_job(workbench):
+    import threading as th
+
+    workbench.system()  # prime the cached worker status
+    engine = workbench.scheduler.executor.engine
+    original = engine.execute
+    release = th.Event()
+
+    def blocking(kind, payload, progress=None, cancelled=None):
+        if kind == "tokenize":
+            release.wait(30)
+        return original(kind, payload, progress, cancelled)
+
+    engine.execute = blocking
+    job = workbench.scheduler.submit("tokenize", {"model": "fixture-tiny", "prompt": "the cat"})
+    try:
+        info = workbench.system()  # must return immediately
+        assert info["worker"]["busy"] is True
+        assert info["worker"]["running_job"]["id"] == job.id
+    finally:
+        release.set()
+    assert workbench.scheduler.wait(job.id, timeout=30).status == "completed"
+    assert workbench.system()["worker"]["busy"] is False
