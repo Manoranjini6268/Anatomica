@@ -18,7 +18,9 @@ from .errors import AnatomicaError, InvalidInput
 from .schemas import ExperimentConfig
 
 MAX_CASES = 500
-EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "examples" / "suites"
+_PACKAGED_EXAMPLES = Path(__file__).resolve().parent / "_examples" / "suites"
+EXAMPLES_DIR = (_PACKAGED_EXAMPLES if _PACKAGED_EXAMPLES.exists()
+                else Path(__file__).resolve().parents[2] / "examples" / "suites")
 
 
 class SuiteDefinition(BaseModel):
@@ -82,7 +84,7 @@ def aggregate(cases: list[dict]) -> dict:
 
 
 def example_suites() -> list[dict]:
-    """Suites shipped in examples/suites (present in a source checkout)."""
+    """Example suites: bundled in the wheel, or examples/suites in a source checkout."""
     import json
 
     if not EXAMPLES_DIR.is_dir():
