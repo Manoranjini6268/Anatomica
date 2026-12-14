@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "anatomica"
+version = "0.1.0"
+description = "Local-first workbench for inspecting and intervening on transformer language model internals."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Manoranjini" }]
+keywords = ["interpretability", "transformers", "activation-patching", "logit-lens"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# Versions below are the floor of the compatibility spike (see docs/compatibility.md).
+dependencies = [
+  "torch>=2.4",
+  "transformer_lens>=2.15,<3",
+  "numpy>=1.26",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "pydantic>=2.6",
+  "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+anatomica = "anatomica.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anatomica"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "slow: downloads or runs a real pretrained model (opt-in with ANATOMICA_SMOKE=1)",
+]
