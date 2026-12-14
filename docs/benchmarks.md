@@ -18,7 +18,8 @@ Other observations:
 * Flagship (6 tokens, 12 × 6 = 72 cells): 1.6 s in the UI.
 * 25-case GPT-2 capitals suite (`examples/suites/gpt2_capitals.json`): 25/25 runs completed, 25/25
   sanity checks passed (clean prompt favours the target more than the corrupted one); median 1.23 s per
-  sweep; clean − corrupted gap mean 9.13, range 2.95 – 16.17 logits.
+  sweep; clean − corrupted gap mean 9.13, range 2.95 – 16.17 logits. Re-run from the Suites page
+  (2026-12-14): same 25/25 and gap statistics, median 1.01 s per case, first case 27 s including model load.
 * Flagship export bundle: 31 KB. 25 suite runs + flagship: 475 KB of artifacts.
 * `anatomica reproduce` on the flagship bundle: status `reproduced`, all float arrays within atol/rtol 1e-4,
   integer arrays identical; 27 s wall-clock including Python start-up and model load.
