@@ -172,3 +172,16 @@ def test_system_does_not_queue_behind_running_job(workbench):
         release.set()
     assert workbench.scheduler.wait(job.id, timeout=30).status == "completed"
     assert workbench.system()["worker"]["busy"] is False
+
+
+def test_suite_left_running_is_failed_on_restart(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    sid = store.create_suite("s", {"cases": [{}, {}]}, ["a", "b"])
+    store.update_suite_case(sid, 0, status="ok", baseline=1.0, source=2.0)
+    store.update_suite_case(sid, 1, status="running")
+    store.close()
+    store = Store(tmp_path / "db.sqlite")  # simulated crash + restart
+    s = store.suite(sid)
+    assert s["status"] == "failed" and s["error"]["code"] == "interrupted"
+    assert [c["status"] for c in s["cases"]] == ["ok", "cancelled"]
+    store.close()
