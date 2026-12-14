@@ -29,7 +29,20 @@ v0.1 — first implementation of the PRD's P0 scope:
 | A9 | Batch prompt suites | done: Suites page and `anatomica suite` share one runner; every case is a normal run linked from the suite; gap distribution, sanity checks, cancellation; fixture suite + 25-case GPT-2 capitals suite |
 | A10 | Circuit exploration | done: candidate heads (head patching + DLA), joint and leave-one-out head interventions, composition-ranked sender→receiver path patching, human annotations; never declares a circuit |
 
-## Quick start
+## Install a release
+
+Requires Python 3.11+. The wheel on the [releases page](https://github.com/Manoranjini6268/Anatomica/releases)
+includes the built UI, so no Node is needed:
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install anatomica-0.1.0-py3-none-any.whl
+anatomica serve            # http://127.0.0.1:8765
+```
+
+## Quick start from source
 
 Requires Python 3.11+ and Node 22 (only to build the UI).
 
@@ -92,6 +105,18 @@ exits non-zero if a case errors or a check fails.
   "seed": 0
 }
 ```
+
+## Building a release
+
+```bash
+cd web && npm ci && npm run build && cd ..   # the wheel bundles web/dist
+python -m build                              # dist/*.whl and dist/*.tar.gz
+python -I scripts/smoke_installed.py         # run from a clean venv with the wheel installed
+```
+
+Pushing a tag `vX.Y.Z` that matches `pyproject.toml` runs `.github/workflows/release.yml`, which
+builds, smoke-tests the wheel in a clean environment and publishes a GitHub release with the
+`CHANGELOG.md` section as notes.
 
 ## Tests
 
