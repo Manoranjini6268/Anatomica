@@ -20,7 +20,9 @@ from .settings import Settings
 from .suites import SuiteDefinition, example_suites
 from .workbench import Workbench
 
-WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+# Installed wheel: UI bundled inside the package. Source checkout: the Vite build output.
+_PACKAGED_WEB = Path(__file__).resolve().parent / "_web"
+WEB_DIST = _PACKAGED_WEB if _PACKAGED_WEB.exists() else Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
 def create_app(settings: Settings | None = None, isolated_worker: bool = True,
