@@ -57,6 +57,7 @@ class Scheduler:
         self._pending: deque[str] = deque()
         self._running: str | None = None
         self.max_queued = max_queued
+        self.listeners: list[Callable[[Job], None]] = []  # called once per terminal job
         self.executor = executor_factory(self._on_event)
 
     # --------------------------------------------------------------- public
@@ -158,6 +159,11 @@ class Scheduler:
         job.finished_at = time.time()
         job.events.append({"type": status, "t": job.finished_at,
                            **({"error": error} if error else {})})
+        for listener in self.listeners:
+            try:
+                listener(job)
+            except Exception:  # noqa: BLE001 - a listener must never break job bookkeeping
+                pass
         if job.on_done is not None:
             try:
                 job.on_done(job)
