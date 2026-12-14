@@ -185,3 +185,14 @@ def test_suite_left_running_is_failed_on_restart(tmp_path):
     assert s["status"] == "failed" and s["error"]["code"] == "interrupted"
     assert [c["status"] for c in s["cases"]] == ["ok", "cancelled"]
     store.close()
+
+
+def test_update_settings_trims_cache_through_the_worker(workbench):
+    body = {"model": "fixture-tiny", "prompt": "the capital of France is"}
+    workbench.sync("attention", {**body, "layer": 0})
+    engine = workbench.scheduler.executor.engine
+    big = np.zeros(2 * 2**20, dtype=np.uint8)  # 2 MB entry, under the default 512 MB budget
+    engine.cache.put(("test", "big"), big)
+    assert engine.cache.nbytes > 2**20
+    workbench.update_settings({"max_cache_mb": 1})
+    assert workbench.system()["worker"]["cache_bytes"] <= 2**20
