@@ -17,7 +17,7 @@ import numpy as np
 from . import METRIC_DEFINITION
 from .adapter import ModelAdapter, available_devices, set_determinism
 from .artifacts import ArtifactStore
-from .errors import InvalidInput, ResourceLimit
+from .errors import Cancelled, InvalidInput, ResourceLimit
 from .provenance import environment
 from .registry import get_spec
 from .schemas import ExperimentConfig
@@ -134,11 +134,23 @@ class Engine:
         progress = progress or (lambda *_: None)
         cancelled = cancelled or (lambda: False)
         handler = getattr(self, f"_job_{kind}", None)
+        if kind.startswith("debug_") and os.environ.get("ANATOMICA_TEST_HOOKS") != "1":
+            handler = None  # fault-injection jobs exist only for the crash tests
         if handler is None:
             raise InvalidInput(f"Unknown job kind '{kind}'")
         return handler(payload, progress, cancelled)
 
     # ------------------------------------------------------------------ jobs
+    def _job_debug_sleep(self, p: dict, progress: Progress, cancelled: IsCancelled) -> dict:
+        """Test-only (ANATOMICA_TEST_HOOKS=1): a long job that crash tests can kill mid-run."""
+        steps = max(1, int(float(p.get("seconds", 1)) / 0.05))
+        for i in range(steps):
+            if cancelled():
+                raise Cancelled("Cancelled")
+            progress(i, steps, "sleeping")
+            time.sleep(0.05)
+        return {"slept": True, "pid": os.getpid()}
+
     def _job_load_model(self, p: dict, progress: Progress, cancelled: IsCancelled) -> dict:
         adapter = self.adapter(p["model"], p.get("device"), p.get("dtype"), progress)
         info = adapter.info()
