@@ -152,44 +152,37 @@ def cmd_reproduce(args) -> int:
 
 
 def cmd_suite(args) -> int:
-    import numpy as np
-
     suite = json.loads(Path(args.suite).read_text(encoding="utf-8"))
-    base = suite.get("defaults", {})
     wb = _workbench(args)
-    rows = []
     try:
-        for i, case in enumerate(suite["cases"]):
-            cfg = {**base, **case, "name": case.get("name", f"{suite.get('name', 'suite')} #{i}")}
-            try:
-                exp, rid, secs = _run_config(wb, cfg, quiet=True)
-                run = wb.store.run(rid)
-                s = run["summary"]
-                row = {"name": cfg["name"], "run_id": rid, "baseline": run["baseline_metric"],
-                       "source": s.get("source_metric"), "delta_max": s.get("delta_max"),
-                       "seconds": round(secs, 2), "status": "ok"}
-                checks = case.get("expect", {})
-                if "clean_gt_corrupt" in checks and row["source"] is not None:
-                    passed = (row["source"] > row["baseline"]) == bool(checks["clean_gt_corrupt"])
-                    row["check"] = "pass" if passed else "fail"
-            except SystemExit as exc:
-                row = {"name": cfg["name"], "status": "error", "error": str(exc)}
-            rows.append(row)
-            print(json.dumps(row), file=sys.stderr)
-        ok = [r for r in rows if r["status"] == "ok"]
-        gaps = np.array([r["source"] - r["baseline"] for r in ok if r.get("source") is not None])
+        started = wb.start_suite(suite)
+        sid = started["id"]
+        reported: set[int] = set()
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                while True:
+                    s = wb.wait_suite(sid, timeout=0.5)
+                    for c in s["cases"]:
+                        if c["idx"] not in reported and c["status"] in ("ok", "error", "cancelled"):
+                            reported.add(c["idx"])
+                            print(json.dumps({k: c[k] for k in ("name", "status", "run_id", "baseline",
+                                                                "source", "check_result")}), file=sys.stderr)
+                    if s["status"] != "running":
+                        break
+        except KeyboardInterrupt:
+            wb.cancel_suite(sid)
+            wb.wait_suite(sid, timeout=60)
+            raise
+        agg = s["aggregate"]
         _print({
-            "suite": suite.get("name"),
-            "n_cases": len(rows),
-            "n_ok": len(ok),
-            "n_checks_failed": sum(1 for r in rows if r.get("check") == "fail"),
-            "clean_minus_corrupt_gap": None if gaps.size == 0 else {
-                "mean": float(gaps.mean()), "median": float(np.median(gaps)),
-                "min": float(gaps.min()), "max": float(gaps.max()),
-            },
-            "runs": rows,
+            "suite": s["name"],
+            "suite_id": sid,
+            "status": s["status"],
+            **{k: agg[k] for k in ("n_cases", "n_ok", "n_errors", "n_checks_passed", "n_checks_failed",
+                                   "clean_minus_corrupt_gap", "seconds")},
+            "runs": s["cases"],
         })
-        return 0
+        return 0 if s["status"] == "completed" and agg["n_errors"] == 0 and agg["n_checks_failed"] == 0 else 1
     finally:
         wb.close()
 
