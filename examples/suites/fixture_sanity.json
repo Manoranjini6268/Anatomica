@@ -1,0 +1,17 @@
+{
+  "name": "fixture-sanity",
+  "description": "Smoke suite on the random fixture model. Checks plumbing only; the fixture has no knowledge.",
+  "defaults": {
+    "kind": "patching",
+    "model": "fixture-tiny",
+    "hook": "resid_pre",
+    "seed": 0
+  },
+  "cases": [
+    {"clean_prompt": "the capital of France is", "corrupt_prompt": "the capital of Italy is", "target": "Paris", "alternative": "Rome"},
+    {"clean_prompt": "the capital of Japan is", "corrupt_prompt": "the capital of Egypt is", "target": "Tokyo", "alternative": "Cairo"},
+    {"clean_prompt": "John gave a book to Mary", "corrupt_prompt": "Mary gave a book to John", "target": "she", "alternative": "he"},
+    {"clean_prompt": "the cat sat on the mat", "corrupt_prompt": "the dog sat on the mat", "target": "red", "alternative": "blue", "hook": "attn_out"},
+    {"clean_prompt": "the capital of Peru is", "corrupt_prompt": "the capital of Spain is", "target": "Lima", "alternative": "Madrid", "hook": "z"}
+  ]
+}
