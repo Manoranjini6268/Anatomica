@@ -102,8 +102,8 @@ export default function Workspace() {
             <tbody>
               {experiments.map((e) => (
                 <tr key={e.id} className="clickable" tabIndex={0}
-                  onClick={() => navigate("lab", { experiment: e.id })}
-                  onKeyDown={(ev) => ev.key === "Enter" && navigate("lab", { experiment: e.id })}>
+                  onClick={() => navigate(e.kind === "circuit" ? "circuits" : "lab", { experiment: e.id })}
+                  onKeyDown={(ev) => ev.key === "Enter" && navigate(e.kind === "circuit" ? "circuits" : "lab", { experiment: e.id })}>
                   <td>{e.pinned ? "📌 " : ""}{e.name}</td>
                   <td>{e.kind}</td>
                   <td>{e.model}</td>
