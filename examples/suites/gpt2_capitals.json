@@ -1,0 +1,262 @@
+{
+  "name": "gpt2-capitals",
+  "description": "Curated factual-recall pairs for GPT-2 small. Sanity check only: the clean prompt should favour the target over the alternative more than the corrupted prompt does. No claims about mechanisms.",
+  "defaults": {
+    "kind": "patching",
+    "model": "gpt2-small",
+    "hook": "resid_pre",
+    "seed": 0
+  },
+  "cases": [
+    {
+      "name": "France vs Italy",
+      "clean_prompt": "The capital of France is",
+      "corrupt_prompt": "The capital of Italy is",
+      "target": " Paris",
+      "alternative": " Rome",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Italy vs Germany",
+      "clean_prompt": "The capital of Italy is",
+      "corrupt_prompt": "The capital of Germany is",
+      "target": " Rome",
+      "alternative": " Berlin",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Germany vs Spain",
+      "clean_prompt": "The capital of Germany is",
+      "corrupt_prompt": "The capital of Spain is",
+      "target": " Berlin",
+      "alternative": " Madrid",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Spain vs Japan",
+      "clean_prompt": "The capital of Spain is",
+      "corrupt_prompt": "The capital of Japan is",
+      "target": " Madrid",
+      "alternative": " Tokyo",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Japan vs Russia",
+      "clean_prompt": "The capital of Japan is",
+      "corrupt_prompt": "The capital of Russia is",
+      "target": " Tokyo",
+      "alternative": " Moscow",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Russia vs China",
+      "clean_prompt": "The capital of Russia is",
+      "corrupt_prompt": "The capital of China is",
+      "target": " Moscow",
+      "alternative": " Beijing",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "China vs Egypt",
+      "clean_prompt": "The capital of China is",
+      "corrupt_prompt": "The capital of Egypt is",
+      "target": " Beijing",
+      "alternative": " Cairo",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Egypt vs England",
+      "clean_prompt": "The capital of Egypt is",
+      "corrupt_prompt": "The capital of England is",
+      "target": " Cairo",
+      "alternative": " London",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "England vs Greece",
+      "clean_prompt": "The capital of England is",
+      "corrupt_prompt": "The capital of Greece is",
+      "target": " London",
+      "alternative": " Athens",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Greece vs Austria",
+      "clean_prompt": "The capital of Greece is",
+      "corrupt_prompt": "The capital of Austria is",
+      "target": " Athens",
+      "alternative": " Vienna",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Austria vs Ireland",
+      "clean_prompt": "The capital of Austria is",
+      "corrupt_prompt": "The capital of Ireland is",
+      "target": " Vienna",
+      "alternative": " Dublin",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Ireland vs Poland",
+      "clean_prompt": "The capital of Ireland is",
+      "corrupt_prompt": "The capital of Poland is",
+      "target": " Dublin",
+      "alternative": " Warsaw",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Poland vs Portugal",
+      "clean_prompt": "The capital of Poland is",
+      "corrupt_prompt": "The capital of Portugal is",
+      "target": " Warsaw",
+      "alternative": " Lisbon",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Portugal vs Norway",
+      "clean_prompt": "The capital of Portugal is",
+      "corrupt_prompt": "The capital of Norway is",
+      "target": " Lisbon",
+      "alternative": " Oslo",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Norway vs Sweden",
+      "clean_prompt": "The capital of Norway is",
+      "corrupt_prompt": "The capital of Sweden is",
+      "target": " Oslo",
+      "alternative": " Stockholm",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Sweden vs Turkey",
+      "clean_prompt": "The capital of Sweden is",
+      "corrupt_prompt": "The capital of Turkey is",
+      "target": " Stockholm",
+      "alternative": " Ankara",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Turkey vs Peru",
+      "clean_prompt": "The capital of Turkey is",
+      "corrupt_prompt": "The capital of Peru is",
+      "target": " Ankara",
+      "alternative": " Lima",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Peru vs Cuba",
+      "clean_prompt": "The capital of Peru is",
+      "corrupt_prompt": "The capital of Cuba is",
+      "target": " Lima",
+      "alternative": " Havana",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Cuba vs Thailand",
+      "clean_prompt": "The capital of Cuba is",
+      "corrupt_prompt": "The capital of Thailand is",
+      "target": " Havana",
+      "alternative": " Bangkok",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Thailand vs Canada",
+      "clean_prompt": "The capital of Thailand is",
+      "corrupt_prompt": "The capital of Canada is",
+      "target": " Bangkok",
+      "alternative": " Ottawa",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Canada vs Iran",
+      "clean_prompt": "The capital of Canada is",
+      "corrupt_prompt": "The capital of Iran is",
+      "target": " Ottawa",
+      "alternative": " Tehran",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Iran vs Iraq",
+      "clean_prompt": "The capital of Iran is",
+      "corrupt_prompt": "The capital of Iraq is",
+      "target": " Tehran",
+      "alternative": " Baghdad",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Iraq vs Hungary",
+      "clean_prompt": "The capital of Iraq is",
+      "corrupt_prompt": "The capital of Hungary is",
+      "target": " Baghdad",
+      "alternative": " Budapest",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Hungary vs Denmark",
+      "clean_prompt": "The capital of Hungary is",
+      "corrupt_prompt": "The capital of Denmark is",
+      "target": " Budapest",
+      "alternative": " Copenhagen",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    },
+    {
+      "name": "Denmark vs Finland",
+      "clean_prompt": "The capital of Denmark is",
+      "corrupt_prompt": "The capital of Finland is",
+      "target": " Copenhagen",
+      "alternative": " Helsinki",
+      "expect": {
+        "clean_gt_corrupt": true
+      }
+    }
+  ]
+}
