@@ -24,6 +24,18 @@ Verified against the Hugging Face API on 14 December 2026:
 
 Both repositories publish `model.safetensors`; Anatomica refuses pickle weights.
 
+## Adapter verification (A8)
+
+`ANATOMICA_SMOKE=1 pytest tests/test_model_compat.py` — 24 passed (12 per model) on 14 December 2026.
+For each real model it checks registry metadata against the loaded config, capability discovery,
+log-probabilities / top-10 / logit difference against the Hugging Face model (atol 2e-3), forward top-k,
+logit-lens final row, causal attention, identity patches for all four hooks, the flagship clean/corrupt
+pair and zero ablation against a direct hook.
+
+Pythia differs from GPT-2 in ways the adapter had to tolerate without special cases: rotary positional
+embeddings (no `hook_pos_embed`), parallel attention + MLP blocks, a 50 304-token padded vocabulary and
+`<|endoftext|>` (id 0) as BOS. No adapter changes were needed.
+
 ## Migration risk
 
 Moving to TransformerLens 4.x means re-implementing `adapter.py` on `TransformerBridge` and re-running the

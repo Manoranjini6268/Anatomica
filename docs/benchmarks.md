@@ -23,5 +23,16 @@ Other observations:
 * `anatomica reproduce` on the flagship bundle: status `reproduced`, all float arrays within atol/rtol 1e-4,
   integer arrays identical; 27 s wall-clock including Python start-up and model load.
 
-Not yet measured: cold (first download) timings across networks, GPU/MPS, Pythia-70m, crash-recovery and
+## Pythia-70m-deduped (same machine and method)
+
+| Measure | Result |
+|---|---|
+| Model load (weights cached) | 17.1 s |
+| 64-token baseline | p50 0.17 s · p95 0.21 s |
+| 6 × 16 `resid_pre` sweep (96 cells) | p50 0.60 s · p95 0.62 s |
+| Process RSS | 845 MB |
+
+First load including the ~160 MB download took 104 s on this connection.
+
+Not yet measured: cold (first download) timings across networks, GPU/MPS, crash-recovery and
 RAM stress runs, and reproduction by external developers.
