@@ -20,6 +20,7 @@ web/playwright-report/
 
 # Local data
 .anatomica/
+.anatomica-*/
 *.npz.tmp
 runs/
 exports/
