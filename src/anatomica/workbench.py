@@ -153,7 +153,7 @@ class Workbench:
         if run["experiment_id"] != eid:
             raise InvalidInput("Run does not belong to this experiment")
         arrays, meta = self.run_arrays(run)
-        manifest = build_manifest(exp, run, arrays, meta)
+        manifest = build_manifest(exp, run, arrays, meta, self.store.annotations(eid))
         return f"{exp['id']}_{rid}.zip", write_zip(manifest, arrays)
 
     def manifest_for_run(self, rid: str) -> tuple[dict, dict]:

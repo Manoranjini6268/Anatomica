@@ -23,7 +23,7 @@ DEFAULT_RTOL = 1e-4
 
 
 def build_manifest(experiment: dict, run: dict, arrays: dict[str, np.ndarray],
-                   artifact_meta: dict[str, dict]) -> dict:
+                   artifact_meta: dict[str, dict], annotations: list[dict] | None = None) -> dict:
     return {
         "format": FORMAT,
         "anatomica_version": __version__,
@@ -44,6 +44,11 @@ def build_manifest(experiment: dict, run: dict, arrays: dict[str, np.ndarray],
         },
         "provenance": run["provenance"],
         "provenance_complete": not missing_provenance(run["provenance"]),
+        # Human-written notes; not computed results.
+        "annotations": [
+            {k: a[k] for k in ("label", "text", "target", "run_id", "created_at")}
+            for a in (annotations or [])
+        ],
         "arrays": {
             name: {
                 "file": f"arrays/{name}.npy",
