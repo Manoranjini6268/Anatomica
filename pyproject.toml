@@ -19,8 +19,13 @@ classifiers = [
 # Versions below are the floor of the compatibility spike (see docs/compatibility.md).
 dependencies = [
   "torch>=2.4",
+  # TransformerLens 4.x removed HookedTransformer; v1 targets the 2.x hook API.
   "transformer_lens>=2.15,<3",
-  "numpy>=1.26",
+  "transformers>=4.40,<5",
+  "numpy>=1.26,<2",
+  # transitive pins required by transformer_lens 2.x with numpy 1.x
+  "datasets>=2.19,<4",
+  "pyarrow>=15,<18",
   "fastapi>=0.110",
   "uvicorn>=0.29",
   "pydantic>=2.6",
