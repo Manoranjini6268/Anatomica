@@ -20,7 +20,12 @@ const ROUTES = [
 
 interface SystemInfo {
   ram: { total_mb?: number; available_mb?: number };
-  worker: { worker_rss_mb: number | null; loaded: { model: string; device: string }[] };
+  worker: {
+    worker_rss_mb: number | null;
+    loaded: { model: string; device: string }[];
+    busy?: boolean;
+    running_job?: { kind: string; progress: { done: number; total: number } | null };
+  };
   devices: string[];
 }
 
@@ -101,6 +106,12 @@ export default function App() {
             ) : (
               <>
                 <div>model: {loaded ? `${loaded.model} (${loaded.device})` : "none loaded"}</div>
+                {system?.worker.busy && (
+                  <div className="warn">
+                    worker busy: {system.worker.running_job?.kind}
+                    {system.worker.running_job?.progress ? ` ${system.worker.running_job.progress.done}/${system.worker.running_job.progress.total}` : ""}
+                  </div>
+                )}
                 <div>
                   worker RSS: {system?.worker.worker_rss_mb != null ? `${Math.round(system.worker.worker_rss_mb)} MB` : "n/a"}
                 </div>
