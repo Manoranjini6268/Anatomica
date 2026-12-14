@@ -145,12 +145,43 @@ def composition_scores(adapter: ModelAdapter) -> dict[str, np.ndarray]:
     """
     cached = getattr(adapter, "_composition", None)
     if cached is None:
-        cached = {
-            ch: adapter.model.all_composition_scores(ch.upper()).float().cpu().numpy().astype(np.float32)
-            for ch in CHANNELS
-        }
+        cached = {ch: _fast_composition(adapter.model, ch) for ch in CHANNELS}
         adapter._composition = cached
     return cached
+
+
+@torch.inference_mode()
+def _fast_composition(model, channel: str) -> np.ndarray:
+    """Same quantity as TransformerLens ``all_composition_scores`` but in d_head space.
+
+    score[s, r] = ||L_s R_r||_F / (||L_s||_F ||R_r||_F) with sender L_s = W_V W_O (OV) and
+    receiver R_r = W_Q W_K^T (Q), W_K W_Q^T (K) or W_V W_O (V). Writing L = A B and R = C D,
+    ||A (B C) D||_F^2 = tr(M^T (A^T A) M (D D^T)) with M = B C, so every pair costs a few
+    d_head x d_head products instead of d_model x d_model ones.
+    """
+    W_Q, W_K, W_V, W_O = (w.float() for w in (model.W_Q, model.W_K, model.W_V, model.W_O))
+    n_l, n_h = W_Q.shape[0], W_Q.shape[1]
+    A, B = W_V, W_O  # sender OV factors: [L, H, d, dh], [L, H, dh, d]
+    if channel == "q":
+        C, D = W_Q, W_K.transpose(-1, -2)
+    elif channel == "k":
+        C, D = W_K, W_Q.transpose(-1, -2)
+    else:
+        C, D = W_V, W_O
+    ga = A.transpose(-1, -2) @ A  # [L, H, dh, dh]
+    gd = D @ D.transpose(-1, -2)  # [L, H, dh, dh]
+    left_norm = torch.einsum("lhij,lhji->lh", ga, B @ B.transpose(-1, -2)).clamp_min(0).sqrt()
+    right_norm = torch.einsum("lhij,lhji->lh", C.transpose(-1, -2) @ C, gd).clamp_min(0).sqrt()
+    out = torch.zeros(n_l, n_h, n_l, n_h)
+    for sl in range(n_l - 1):
+        rl = slice(sl + 1, n_l)
+        M = torch.einsum("hik,lgkj->hlgij", B[sl], C[rl])  # [H_s, L_r, H_r, dh, dh]
+        GM = torch.einsum("hik,hlgkj->hlgij", ga[sl], M)  # (A^T A) M
+        MD = torch.einsum("hlgik,lgkj->hlgij", M, gd[rl])  # M (D D^T)
+        sq = torch.einsum("hlgij,hlgij->hlg", GM, MD).clamp_min(0)  # tr(M^T G_A M G_D)
+        denom = left_norm[sl][:, None, None] * right_norm[rl][None]
+        out[sl, :, rl] = sq.sqrt() / denom.clamp_min(1e-12)
+    return out.numpy().astype(np.float32)
 
 
 @torch.inference_mode()
