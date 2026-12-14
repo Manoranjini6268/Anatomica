@@ -49,6 +49,8 @@ def test_interactive_endpoints(client):
     assert len(att["pattern"]) == 6 and att["pattern"][0][1] == 0
     again = client.post("/attention", json={**body, "layer": 1}).json()
     assert again["cached"] is True and len(again["pattern"]) == 4
+    dec = client.post("/decode", json={"model": "fixture-tiny", "ids": [2, 14]}).json()
+    assert dec["tokens"] == ["the", "Paris"]
 
 
 def test_multi_token_target_returns_422(client):

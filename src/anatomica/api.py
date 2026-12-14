@@ -14,8 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from . import METRIC_DEFINITION, __version__
 from .errors import AnatomicaError
 from .jobs import TERMINAL
-from .schemas import (AttentionRequest, ExperimentConfig, LoadModelRequest, PromptRequest,
-                      SettingsUpdate)
+from .schemas import (AttentionRequest, DecodeRequest, ExperimentConfig, LoadModelRequest,
+                      PromptRequest, SettingsUpdate)
 from .settings import Settings
 from .workbench import Workbench
 
@@ -92,6 +92,10 @@ def create_app(settings: Settings | None = None, isolated_worker: bool = True,
     @app.post("/logit-lens")
     def logit_lens(body: PromptRequest):
         return wb().sync("logit_lens", body.model_dump())
+
+    @app.post("/decode")
+    def decode(body: DecodeRequest):
+        return wb().sync("decode", body.model_dump())
 
     @app.post("/attention")
     def attention(body: AttentionRequest):

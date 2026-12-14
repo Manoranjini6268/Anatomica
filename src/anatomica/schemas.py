@@ -66,6 +66,13 @@ class PromptRequest(BaseModel):
     dtype: str = "float32"
 
 
+class DecodeRequest(BaseModel):
+    model: str
+    ids: list[int] = Field(..., max_length=1000)
+    device: str = "cpu"
+    dtype: str = "float32"
+
+
 class AttentionRequest(PromptRequest):
     layer: int = 0
     head: int | None = None
