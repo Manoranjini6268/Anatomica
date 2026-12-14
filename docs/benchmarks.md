@@ -43,5 +43,30 @@ GPT-2 job shared the CPU).
 
 First load including the ~160 MB download took 104 s on this connection.
 
-Not yet measured: cold (first download) timings across networks, GPU/MPS, crash-recovery and
-RAM stress runs, and reproduction by external developers.
+## RAM stress and crash tests (GPT-2 small, isolated worker, 2026-12-14)
+
+`ANATOMICA_STRESS=1 pytest -s tests/test_stress_gpt2.py`, default settings (128-token limit,
+512 MB cache, 6144 MB memory budget), worker RSS sampled every 50 ms.
+
+| Measurement | Result |
+|---|---|
+| Peak worker RSS over the whole run | **1801 MB** (PRD goal: under 6 GB) |
+| RSS after loading GPT-2 | 1065 MB (load 17.4 s) |
+| RSS after each of three identical 12 × 128 `resid_pre` sweeps (1536 cells) | 1586 → 1332 → 1364 MB; an earlier run gave 1319 → 1338 → 1363 MB. No sustained growth |
+| 12 × 128 sweep time | 206–245 s across runs |
+| Circuit run (128 tokens, 8 heads, 24 paths) | 32.6 s |
+| RSS after `clear_cache` + unload | 710 MB (the allocator does not hand everything back to the OS) |
+| Cache with `max_cache_mb` lowered to 1 | stays ≤ 1 MB (a bug where existing entries survived a lowered budget was found here and fixed) |
+| Prompt over 128 tokens, sweep over `max_sweep_cells`, model over `memory_budget_mb` | each rejected with an explanation; no run recorded |
+
+Crash tests, all passing:
+
+| Scenario | Outcome |
+|---|---|
+| Worker killed mid-sweep (16/1536 cells) | job and experiment `failed` (`worker_crashed`), no run row, no artifact files written; worker restarted; re-running the same experiment completed (253 s incl. reload) |
+| Worker killed while loading GPT-2 | job `failed`, loaded-model state cleared, next load succeeds |
+| Server process hard-killed mid-sweep | orphaned worker exits by itself after 1.3 s; after restart the experiment is `failed` (`interrupted`) with no run |
+| Same scenarios on the fixture model (`tests/test_worker_process.py`, in CI) | pass, including a worker killed three times in a row; with the orphan check disabled the server test fails, so it does detect the problem |
+
+Not yet measured: cold (first download) timings across networks, GPU/MPS, and reproduction by
+external developers.
