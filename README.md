@@ -98,6 +98,7 @@ exits non-zero if a case errors or a check fails.
 ```bash
 pytest -q                                   # fixture model, no downloads
 ANATOMICA_SMOKE=1 pytest tests/test_model_compat.py tests/test_gpt2_smoke.py   # real models
+ANATOMICA_STRESS=1 pytest -s tests/test_stress_gpt2.py   # GPT-2 RAM stress + crash tests (~25 min)
 ```
 
 End-to-end UI tests (Playwright) start `anatomica serve` on a fresh temporary data directory and
