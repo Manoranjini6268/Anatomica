@@ -44,6 +44,13 @@ function parseList(s: string): number[] | null {
   return out;
 }
 
+/** Token at a position in the patched run, plus the clean token patched in when they differ. */
+function positionLabel(s: { tokens: TokenInfo[]; source_tokens: TokenInfo[] | null }, pos: number): string {
+  const target = showToken(s.tokens[pos].text);
+  const source = s.source_tokens?.[pos];
+  return source && source.id !== s.tokens[pos].id ? `${target} ← ${showToken(source.text)}` : target;
+}
+
 interface CellDetail {
   layer: number;
   column: number;
@@ -341,7 +348,11 @@ export default function InterventionLab() {
                 <h3>Selected intervention</h3>
                 <dl className="kv">
                   <dt>hook</dt><dd>{HOOK_NAMES[cfg.hook].replace("{L}", String(detail.layer))}</dd>
-                  <dt>{s.column_kind}</dt><dd>{detail.column}{s.column_kind === "position" ? ` (${showToken(s.tokens[detail.column].text)})` : ""}</dd>
+                  <dt>{s.column_kind}</dt>
+                  <dd>
+                    {detail.column}
+                    {s.column_kind === "position" ? ` (${positionLabel(s, detail.column)})` : ""}
+                  </dd>
                   <dt>source</dt><dd>{s.source_metric !== null ? "clean run activation" : "zeros (ablation)"}</dd>
                   <dt>metric</dt><dd>logit({showToken(s.target.text)}) − logit({showToken(s.alternative.text)}) @ final position</dd>
                 </dl>
