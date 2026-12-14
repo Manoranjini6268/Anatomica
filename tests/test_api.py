@@ -1,0 +1,121 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from anatomica.api import create_app
+
+from .conftest import PATCH_CFG
+
+
+@pytest.fixture()
+def client(settings):
+    app = create_app(settings, isolated_worker=False)
+    with TestClient(app) as c:
+        yield c
+
+
+def test_models_and_load(client):
+    models = client.get("/models").json()["models"]
+    ids = {m["id"] for m in models}
+    assert {"gpt2-small", "fixture-tiny", "pythia-70m-deduped"} <= ids
+    gpt2 = next(m for m in models if m["id"] == "gpt2-small")
+    for key in ("revision", "license", "n_layers", "estimated_ram_mb", "capabilities"):
+        assert gpt2[key]
+    job = client.post("/models/load", json={"model": "fixture-tiny"}).json()
+    events = client.get(f"/jobs/{job['id']}/events").text
+    assert "event: end" in events
+    final = client.get(f"/jobs/{job['id']}").json()
+    assert final["status"] == "completed"
+    assert len(final["result"]["model_hash"]) == 64
+    loaded = next(m for m in client.get("/models").json()["models"] if m["id"] == "fixture-tiny")
+    assert loaded["loaded"] and loaded["model_hash"]
+
+
+def test_unknown_model_rejected(client):
+    r = client.post("/models/load", json={"model": "evil/model"})
+    assert r.status_code == 404
+
+
+def test_interactive_endpoints(client):
+    body = {"model": "fixture-tiny", "prompt": "the capital of France is", "top_k": 3}
+    toks = client.post("/tokenize", json=body).json()["tokens"]
+    assert toks[0]["text"] == "<bos>" and len(toks) == 6
+    fwd = client.post("/forward", json=body).json()
+    assert len(fwd["top_k"]) == 3
+    lens = client.post("/logit-lens", json=body).json()
+    assert len(lens["labels"]) == 3 and lens["top_ids"][-1][-1][0] == fwd["top_k"][0]["id"]
+    att = client.post("/attention", json={**body, "layer": 1, "head": 0}).json()
+    assert len(att["pattern"]) == 6 and att["pattern"][0][1] == 0
+    again = client.post("/attention", json={**body, "layer": 1}).json()
+    assert again["cached"] is True and len(again["pattern"]) == 4
+
+
+def test_multi_token_target_returns_422(client):
+    exp = client.post("/experiments", json={**PATCH_CFG, "target": "New York"}).json()
+    job = client.post(f"/experiments/{exp['id']}/run").json()
+    client.get(f"/jobs/{job['id']}/events")
+    j = client.get(f"/jobs/{job['id']}").json()
+    assert j["status"] == "failed" and j["error"]["code"] == "invalid_input"
+    assert client.get(f"/experiments/{exp['id']}").json()["status"] == "failed"
+
+
+def test_invalid_config_rejected(client):
+    r = client.post("/experiments", json={"kind": "patching", "model": "fixture-tiny"})
+    assert r.status_code == 422
+
+
+def test_experiment_flow_export_tensor_compare(client):
+    ids = []
+    for _ in range(2):
+        exp = client.post("/experiments", json=PATCH_CFG).json()
+        job = client.post(f"/experiments/{exp['id']}/run").json()
+        stream = client.get(f"/jobs/{job['id']}/events").text
+        assert "event: progress" in stream
+        exp = client.get(f"/experiments/{exp['id']}").json()
+        assert exp["status"] == "completed"
+        ids.append((exp["id"], exp["runs"][0]["id"]))
+    (eid, rid), (_, rid2) = ids
+
+    run = client.get(f"/runs/{rid}").json()
+    assert run["summary"]["alignment"][4]["differs"] is True
+    delta = client.get(f"/runs/{rid}/tensor", params={"name": "delta"}).json()
+    assert delta["shape"] == [2, 6]
+    row = client.get(f"/runs/{rid}/tensor", params={"name": "top_ids", "layer": 1}).json()
+    assert row["shape"] == [6, 10]
+    att = client.get(f"/runs/{rid}/tensor", params={"name": "attention", "layer": 0}).json()
+    assert len(att["pattern"]) == 4
+
+    export = client.get(f"/experiments/{eid}/export")
+    assert export.headers["content-type"] == "application/zip" and len(export.content) > 100
+
+    cmp = client.get("/compare", params={"a": rid, "b": rid2}).json()
+    assert cmp["status"] == "reproduced"
+
+    listed = client.get("/experiments").json()["experiments"]
+    assert listed[0]["latest_run_id"]
+    assert client.post(f"/experiments/{eid}/pin").json()["pinned"] is True
+
+
+def test_settings_and_system(client):
+    s = client.put("/settings", json={"max_seq_len": 32}).json()
+    assert s["max_seq_len"] == 32
+    r = client.post("/tokenize", json={"model": "fixture-tiny", "prompt": " ".join(["the"] * 40)})
+    assert r.status_code == 413
+    system = client.get("/system").json()
+    assert "cpu" in system["devices"] and system["worker"]["cache_budget_bytes"] > 0
+    assert client.put("/settings", json={"device": "quantum"}).status_code == 422
+    assert "artifact_bytes" in client.post("/cleanup").json()
+
+
+def test_inspect_experiment(client):
+    cfg = {"kind": "inspect", "model": "fixture-tiny", "prompt": "the capital of France is",
+           "target": "Paris", "alternative": "Rome"}
+    exp = client.post("/experiments", json=cfg).json()
+    job = client.post(f"/experiments/{exp['id']}/run").json()
+    client.get(f"/jobs/{job['id']}/events")
+    exp = client.get(f"/experiments/{exp['id']}").json()
+    run = client.get(f"/runs/{exp['runs'][0]['id']}").json()
+    assert len(run["summary"]["lens_metric"]) == 3
+    assert run["summary"]["lens_metric"][-1] == pytest.approx(run["baseline_metric"], abs=1e-4)
+    json.dumps(run)
