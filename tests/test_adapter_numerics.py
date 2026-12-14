@@ -91,6 +91,8 @@ def test_zero_ablation_matches_direct_hook(adapter):
         logits = adapter.model.run_with_hooks(torch.tensor([ids]),
                                               fwd_hooks=[("blocks.1.hook_mlp_out", zero)])[0, -1]
     assert res["metric"][0, 0] == pytest.approx(float(logits[t] - logits[a]), abs=1e-5)
+    lse = float(torch.logsumexp(logits, -1))
+    assert res["logsumexp"][0, 0] == pytest.approx(lse, abs=1e-4)
 
 
 def test_batched_sweep_equals_unbatched(adapter):

@@ -385,6 +385,7 @@ class ModelAdapter:
         a_logit = np.zeros((n_l, n_c), dtype=np.float32)
         top_ids = np.zeros((n_l, n_c, k), dtype=np.int32)
         top_logits = np.zeros((n_l, n_c, k), dtype=np.float32)
+        lse = np.zeros((n_l, n_c), dtype=np.float32)
         total = n_l * n_c
         done = 0
         pos_index = torch.tensor(head_pos, dtype=torch.long, device=self.device)
@@ -418,6 +419,7 @@ class ModelAdapter:
                 tl, ti = torch.topk(out, k, dim=-1)
                 top_ids[li, cols] = ti.numpy()
                 top_logits[li, cols] = tl.numpy()
+                lse[li, cols] = torch.logsumexp(out, dim=-1).numpy()
                 done += len(chunk)
                 if progress is not None:
                     progress(done, total, f"layer {layer}")
@@ -438,4 +440,5 @@ class ModelAdapter:
             "alternative_logit": a_logit,
             "top_ids": top_ids,
             "top_logits": top_logits,
+            "logsumexp": lse,  # prob(token) = exp(logit - logsumexp)
         }

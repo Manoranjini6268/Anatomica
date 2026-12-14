@@ -187,6 +187,11 @@ class Engine:
         out["tokens"] = adapter.tokens(ids)
         return out
 
+    def _job_decode(self, p: dict, progress: Progress, cancelled: IsCancelled) -> dict:
+        adapter = self.adapter(p["model"], p.get("device"), p.get("dtype"))
+        ids = [int(i) for i in p["ids"]][:1000]
+        return {"tokens": [adapter.token_str(i) for i in ids]}
+
     def _job_logit_lens(self, p: dict, progress: Progress, cancelled: IsCancelled) -> dict:
         adapter, ids = self._prompt(p)
         lens = adapter.logit_lens(ids, k=p.get("top_k", 5))
@@ -309,7 +314,8 @@ class Engine:
         # Only reached when the sweep completed: publish artifacts now.
         artifacts = {
             name: self.store.put(res[name])
-            for name in ("delta", "metric", "target_logit", "alternative_logit", "top_ids", "top_logits")
+            for name in ("delta", "metric", "target_logit", "alternative_logit", "top_ids", "top_logits",
+                         "logsumexp")
         }
         artifacts["input_ids"] = self.store.put(np.array(target_ids, dtype=np.int32))
         if source_ids is not None:
