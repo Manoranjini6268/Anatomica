@@ -137,3 +137,20 @@ svg [role="button"]:focus-visible { outline: 2px solid var(--accent); }
 .badge.note-observation { color: #8fb8ff; border-color: #2f4670; }
 .badge.note-question { color: var(--warn); border-color: #5c4a1c; }
 .badge.note-todo { color: var(--muted); }
+
+/* Suites */
+.ok { color: var(--good); }
+.err { color: var(--bad); }
+tr.selected { background: #22304d; }
+tr.clickable:focus-visible { outline: 2px solid var(--accent); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+.tile-value { font-size: 20px; margin-top: 2px; }
+.strip-grid { stroke: var(--border); stroke-width: 1; }
+.strip-zero { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.strip-tick { fill: var(--muted); font: 11px var(--mono); }
+.strip-dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; cursor: pointer; }
+.strip-dot.fail { fill: var(--panel); stroke: var(--bad); }
+.strip-dot:focus-visible { outline: none; stroke: var(--text); }
+.tooltip { position: absolute; transform: translate(-50%, -100%); background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 9px; font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 2; }
