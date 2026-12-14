@@ -87,6 +87,17 @@ pytest -q                                   # fixture model, no downloads
 ANATOMICA_SMOKE=1 pytest tests/test_model_compat.py tests/test_gpt2_smoke.py   # real models
 ```
 
+End-to-end UI tests (Playwright) start `anatomica serve` on a fresh temporary data directory and
+drive the built UI, the API and the isolated worker with the fixture model:
+
+```bash
+cd web && npm run build && npx playwright install chromium && npx playwright test
+```
+
+They cover loading a model, the logit lens agreeing with the model output, attention masking and
+caching, alignment and multi-token errors, the full patching workflow with keyboard cell selection
+and export, cancellation, run comparison and resource budgets.
+
 `test_model_compat.py` runs the same checks on every real model in the registry and compares
 log-probabilities and the logit-difference metric with the original Hugging Face implementation.
 
