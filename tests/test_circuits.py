@@ -148,3 +148,10 @@ def test_heads_are_validated(adapter, ids, tokens):
         circuits.joint_head_intervention(adapter, corrupt, clean, [[5, 0]], t, a)
     with pytest.raises(InvalidInput, match="at least one"):
         circuits.joint_head_intervention(adapter, corrupt, clean, [], t, a)
+
+
+def test_fast_composition_matches_transformerlens(adapter):
+    for ch in "qkv":
+        ours = circuits._fast_composition(adapter.model, ch)
+        ref = adapter.model.all_composition_scores(ch.upper()).detach().float().numpy()
+        np.testing.assert_allclose(ours, ref, atol=1e-5, rtol=1e-4)
