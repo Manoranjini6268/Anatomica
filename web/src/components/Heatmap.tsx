@@ -114,6 +114,10 @@ export function Heatmap(props: HeatmapProps) {
           // Unavailable data: hatched, never confused with zero.
           ctx.fillStyle = "#15161a";
           ctx.fillRect(x, y, cw - 1, ch - 1);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, y, cw - 1, ch - 1);
+          ctx.clip(); // keep the hatching inside this cell
           ctx.strokeStyle = "#3a3d45";
           ctx.beginPath();
           for (let k = -ch; k < cw; k += 6) {
@@ -121,6 +125,7 @@ export function Heatmap(props: HeatmapProps) {
             ctx.lineTo(x + k + ch, y);
           }
           ctx.stroke();
+          ctx.restore();
         } else {
           ctx.fillStyle = color;
           ctx.fillRect(x, y, cw - 1, ch - 1);
