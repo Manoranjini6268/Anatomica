@@ -72,6 +72,16 @@ CREATE TABLE IF NOT EXISTS artifacts (
     relative_path TEXT NOT NULL,
     bytes INTEGER
 );
+CREATE TABLE IF NOT EXISTS annotations (
+    id TEXT PRIMARY KEY,
+    experiment_id TEXT NOT NULL REFERENCES experiments(id) ON DELETE CASCADE,
+    run_id TEXT REFERENCES runs(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    target TEXT,
+    text TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_annotations_experiment ON annotations(experiment_id);
 CREATE INDEX IF NOT EXISTS idx_runs_experiment ON runs(experiment_id);
 CREATE INDEX IF NOT EXISTS idx_interventions_run ON interventions(run_id);
 """
@@ -277,6 +287,45 @@ class Store:
             orphans = [r[0] for r in rows if r[0] not in used]
             self._db.executemany("DELETE FROM artifacts WHERE hash=?", [(h,) for h in orphans])
         return len(orphans)
+
+    # ----------------------------------------------------------- annotations
+    def add_annotation(self, eid: str, text: str, label: str, run_id: str | None = None,
+                       target: dict | None = None) -> dict:
+        self.experiment(eid)
+        if run_id is not None and self.run(run_id)["experiment_id"] != eid:
+            raise NotFound(f"Run {run_id} does not belong to experiment {eid}")
+        aid = _new_id("ann")
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO annotations VALUES (?,?,?,?,?,?,?)",
+                (aid, eid, run_id, label, json.dumps(target) if target else None, text, time.time()),
+            )
+        return self.annotation(aid)
+
+    def annotation(self, aid: str) -> dict:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM annotations WHERE id=?", (aid,)).fetchone()
+        if row is None:
+            raise NotFound(f"Annotation {aid} not found")
+        return self._ann_row(row)
+
+    def annotations(self, eid: str) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM annotations WHERE experiment_id=? ORDER BY created_at", (eid,)
+            ).fetchall()
+        return [self._ann_row(r) for r in rows]
+
+    def delete_annotation(self, aid: str) -> None:
+        self.annotation(aid)
+        with self._lock:
+            self._db.execute("DELETE FROM annotations WHERE id=?", (aid,))
+
+    @staticmethod
+    def _ann_row(r: sqlite3.Row) -> dict:
+        d = dict(r)
+        d["target"] = json.loads(d["target"]) if d.get("target") else None
+        return d
 
     @staticmethod
     def _run_row(r: sqlite3.Row) -> dict:
