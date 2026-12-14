@@ -124,3 +124,16 @@ button.token { color: var(--text); }
 .attn-heads { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; max-width: 900px; }
 .attn-heads button { padding: 4px; background: var(--panel-2); border-color: var(--border); }
 .attn-heads button[aria-pressed="true"] { border-color: var(--accent); background: #22304d; }
+
+/* Circuit path graph */
+.graph-node { fill: var(--panel-2); stroke: var(--accent); stroke-width: 1.2; }
+.graph-label { fill: var(--text); font: 11px var(--mono); pointer-events: none; }
+.graph-layer { fill: var(--muted); font: 11px var(--mono); }
+.graph-legend text { fill: var(--muted); font-size: 11px; }
+svg [role="button"]:focus-visible { outline: 2px solid var(--accent); }
+
+/* Annotation labels: human notes, styled distinctly from computed status badges */
+.badge.note-hypothesis { color: #c9a7ff; border-color: #4b3a6e; }
+.badge.note-observation { color: #8fb8ff; border-color: #2f4670; }
+.badge.note-question { color: var(--warn); border-color: #5c4a1c; }
+.badge.note-todo { color: var(--muted); }
