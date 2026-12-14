@@ -27,7 +27,7 @@ v0.1 — first implementation of the PRD's P0 scope:
 | A7 | Resource manager | done: seq length, cache MB, queue, sweep cells, batch size, memory budget; cancellation frees cache; OOM errors explained |
 | A8 | Second model family | done: Pythia-70m (GPT-NeoX, rotary, parallel attention) verified against Hugging Face; `tests/test_model_compat.py` runs on every registry model |
 | A9 | Batch prompt suites | `anatomica suite` with aggregate stats; fixture suite + GPT-2 capitals builder |
-| A10 | Circuit exploration | not started |
+| A10 | Circuit exploration | done: candidate heads (head patching + DLA), joint and leave-one-out head interventions, composition-ranked sender→receiver path patching, human annotations; never declares a circuit |
 
 ## Quick start
 
