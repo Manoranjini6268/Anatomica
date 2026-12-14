@@ -1,0 +1,158 @@
+import { expect, test } from "@playwright/test";
+import { MODEL, fillPatching, open, runSweep } from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+
+test("workspace lists allowlisted models and loads the fixture", async ({ page }) => {
+  await open(page);
+  const table = page.locator("table").first();
+  for (const id of ["gpt2-small", "pythia-70m-deduped", MODEL]) {
+    await expect(table.getByText(id, { exact: true })).toBeVisible();
+  }
+  const row = table.locator("tr", { hasText: MODEL });
+  await row.getByRole("button", { name: "Load" }).click();
+  await expect(page.getByText(/loaded fixture-tiny in/)).toBeVisible();
+  await expect(row.getByText("loaded", { exact: true })).toBeVisible();
+  // Weights hash is recorded once loaded.
+  await expect(row.locator("td.mono.muted")).not.toHaveText("not loaded yet");
+  await expect(page.locator("nav .status")).toContainText(`model: ${MODEL}`);
+});
+
+test("token lens final row agrees with the model output", async ({ page }) => {
+  await open(page, "lens");
+  await page.getByLabel("Prompt").fill("the capital of France is");
+  await page.getByRole("button", { name: /Run forward pass/ }).click();
+  await expect(page.getByRole("grid", { name: /Logit lens/ })).toBeVisible();
+  // 6 tokens incl. BOS, each shown with position:id.
+  await expect(page.locator(".tokens .token")).toHaveCount(6);
+  const output = page.locator(".panel", { hasText: "Model output at position 5" }).locator("tbody tr").first();
+  const lens = page.locator(".panel", { hasText: "resid_post (final) · position 5" }).locator("tbody tr").first();
+  await expect(lens).toBeVisible();
+  await expect(lens).toHaveText((await output.textContent())!);
+});
+
+test("attention shows causal mask as n/a and reuses the layer cache", async ({ page }) => {
+  await open(page, "attention");
+  await page.getByLabel("Prompt").fill("the capital of France is");
+  await page.getByRole("button", { name: "Inspect" }).click();
+  const grid = page.getByRole("grid", { name: /Attention pattern layer 0 head 0/ });
+  await expect(grid).toBeVisible();
+  // Hover above the diagonal (query 0, key 5): must read as not computed, never as zero.
+  const box = (await grid.boundingBox())!;
+  await page.mouse.move(box.x + 150 + 5 * 40 + 10, box.y + 64 + 8);
+  await expect(page.locator(".heatmap-info")).toContainText("n/a");
+  await page.getByRole("button", { name: "L0H2" }).click();
+  await expect(page.getByRole("heading", { name: /L0H2/ })).toContainText("(from cache)");
+});
+
+test("misaligned prompts are flagged before running", async ({ page }) => {
+  await open(page, "lab");
+  await fillPatching(page, { corrupt: "the capital city of Italy is" });
+  await page.getByRole("button", { name: "Check token alignment" }).click();
+  await expect(page.getByText(/Clean has 6 tokens, corrupted has 7/)).toBeVisible();
+});
+
+test("multi-token target fails with a clear error and no run", async ({ page }) => {
+  await open(page, "lab");
+  await fillPatching(page, { name: "e2e bad target", target: "New York" });
+  await page.getByRole("button", { name: "Run sweep" }).click();
+  await expect(page.locator(".badge.failed").first()).toBeVisible();
+  await expect(page.getByRole("alert").first()).toContainText("invalid_input");
+  await expect(page.getByRole("alert").first()).toContainText("single token");
+  await expect(page.getByRole("grid", { name: /Change in target minus alternative/ })).toHaveCount(0);
+});
+
+test("flagship workflow: patch, inspect a cell, export", async ({ page }) => {
+  await open(page, "lab");
+  await fillPatching(page, { name: "e2e flagship" });
+  await page.getByRole("button", { name: "Check token alignment" }).click();
+  await expect(page.locator(".token.diff")).toHaveCount(2); // France / Italy in both strips
+  await runSweep(page);
+
+  // Clean − corrupted gap equals max delta (layer-0 resid_pre patch at the differing token).
+  const metric = (label: string) =>
+    page.getByText(label, { exact: true }).locator("xpath=following-sibling::div[1]");
+  const gap = await metric("clean − corrupted gap").innerText();
+  await expect(metric("max Δ")).toHaveText(gap);
+
+  // Keyboard: focus the heatmap, move to L0 · position 4 and select it.
+  const grid = page.getByRole("grid", { name: /Change in target minus alternative/ });
+  await grid.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  const detail = page.locator(".panel", { hasText: "Selected intervention" });
+  await expect(detail).toContainText("blocks.0.hook_resid_pre");
+  // The patched run is the corrupted one; the clean token being patched in is shown after the arrow.
+  await expect(detail).toContainText("4 (Italy ← France)");
+  await expect(detail.locator("tr", { hasText: "metric" }).locator("td.num").last()).toHaveText(gap);
+  const provenance = page.getByRole("heading", { name: "Provenance" }).locator("xpath=following-sibling::div[1]");
+  await expect(provenance).toContainText("model_hash");
+  await expect(provenance).toContainText("env.metric_definition");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Export bundle/ }).click();
+  expect((await download).suggestedFilename()).toMatch(/^exp_.*_run_.*\.zip$/);
+});
+
+test("cancelling a sweep never records a run", async ({ page, request }) => {
+  // Slow the sweep down as far as the fixture allows: one cell per forward pass.
+  await request.put("/settings", { data: { patch_batch_size: 1 } });
+  await open(page, "lab");
+  await fillPatching(page, { name: "e2e cancelled" });
+  await page.getByLabel("Hook").selectOption("attn_out");
+  await page.getByRole("button", { name: "Run sweep" }).click();
+  // The fixture sweep is fast; the button may disappear before it can be clicked.
+  await page.getByRole("button", { name: "Cancel" }).click({ timeout: 5_000 }).catch(() => undefined);
+  const status = page.locator(".badge.cancelled, .badge.completed").first();
+  await expect(status).toBeVisible();
+  const experimentId = new URL(page.url().replace("#/", "")).searchParams.get("experiment")!;
+  const exp = await (await request.get(`/experiments/${experimentId}`)).json();
+  if ((await status.innerText()) === "cancelled") {
+    expect(exp.status).toBe("cancelled");
+    expect(exp.runs).toHaveLength(0);
+  } else {
+    // The fixture model is fast; if the sweep beat the click it must be a complete run.
+    expect(exp.runs).toHaveLength(1);
+  }
+  await request.put("/settings", { data: { patch_batch_size: 16 } });
+});
+
+test("compare marks two identical runs as reproduced", async ({ page, request }) => {
+  const list = await (await request.get("/experiments")).json();
+  const runs: string[] = list.experiments
+    .filter((e: { name: string; latest_run_id: string | null }) => e.latest_run_id && e.name === "e2e flagship")
+    .map((e: { latest_run_id: string }) => e.latest_run_id);
+  expect(runs.length).toBeGreaterThanOrEqual(1);
+  // Re-run the flagship from the Workspace's recent list to get a second run.
+  await open(page);
+  await page.locator("tr.clickable", { hasText: "e2e flagship" }).first().click();
+  await expect(page.getByLabel("Name")).toHaveValue("e2e flagship");
+  await runSweep(page);
+  const after = await (await request.get("/experiments")).json();
+  const second = after.experiments.find(
+    (e: { name: string; latest_run_id: string | null }) => e.name === "e2e flagship" && !runs.includes(e.latest_run_id!),
+  );
+  expect(second).toBeTruthy();
+
+  await open(page, "compare");
+  await page.getByLabel("Run A").selectOption(runs[0]);
+  await page.getByLabel("Run B").selectOption(second.latest_run_id);
+  await page.getByRole("button", { name: "Compare" }).click();
+  await expect(page.locator(".badge.reproduced")).toBeVisible();
+  await expect(page.locator("tr", { hasText: "delta" }).locator(".badge")).toHaveText(/within_tolerance|equal/);
+});
+
+test("settings: budgets are enforced and cleanup works", async ({ page, request }) => {
+  await open(page, "settings");
+  await page.getByLabel("Max sequence length (tokens)").fill("4");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  const tooLong = await request.post("/tokenize", { data: { model: MODEL, prompt: "the capital of France is" } });
+  expect(tooLong.status()).toBe(413);
+  expect((await tooLong.json()).error.code).toBe("resource_limit");
+
+  await page.getByLabel("Max sequence length (tokens)").fill("128");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await page.getByRole("button", { name: /Clear cache/ }).click();
+  await expect(page.locator(".notice")).toContainText("artifact_bytes");
+});
