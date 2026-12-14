@@ -1,0 +1,11 @@
+{
+  "name": "Fixture: capital patching",
+  "kind": "patching",
+  "model": "fixture-tiny",
+  "clean_prompt": "the capital of France is",
+  "corrupt_prompt": "the capital of Italy is",
+  "target": "Paris",
+  "alternative": "Rome",
+  "hook": "resid_pre",
+  "seed": 0
+}
