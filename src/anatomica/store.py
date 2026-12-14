@@ -81,6 +81,30 @@ CREATE TABLE IF NOT EXISTS annotations (
     text TEXT NOT NULL,
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS suites (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    definition TEXT NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    created_at REAL NOT NULL,
+    finished_at REAL
+);
+CREATE TABLE IF NOT EXISTS suite_cases (
+    suite_id TEXT NOT NULL REFERENCES suites(id) ON DELETE CASCADE,
+    idx INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    experiment_id TEXT REFERENCES experiments(id) ON DELETE SET NULL,
+    run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    baseline REAL,
+    source REAL,
+    delta_max REAL,
+    seconds REAL,
+    check_result TEXT,
+    PRIMARY KEY (suite_id, idx)
+);
 CREATE INDEX IF NOT EXISTS idx_annotations_experiment ON annotations(experiment_id);
 CREATE INDEX IF NOT EXISTS idx_runs_experiment ON runs(experiment_id);
 CREATE INDEX IF NOT EXISTS idx_interventions_run ON interventions(run_id);
@@ -115,6 +139,14 @@ class Store:
                 (json.dumps({"code": "interrupted",
                              "message": "The server stopped before this run finished."}),
                  time.time()),
+            )
+            self._db.execute(
+                "UPDATE suite_cases SET status='cancelled' WHERE status IN ('pending','running') "
+                "AND suite_id IN (SELECT id FROM suites WHERE status='running')")
+            self._db.execute(
+                "UPDATE suites SET status='failed', error=?, finished_at=? WHERE status='running'",
+                (json.dumps({"code": "interrupted",
+                             "message": "The server stopped before this suite finished."}), time.time()),
             )
             return cur.rowcount
 
@@ -320,6 +352,91 @@ class Store:
         self.annotation(aid)
         with self._lock:
             self._db.execute("DELETE FROM annotations WHERE id=?", (aid,))
+
+    # ---------------------------------------------------------------- suites
+    def create_suite(self, name: str, definition: dict, case_names: list[str]) -> str:
+        sid = _new_id("suite")
+        with self._lock:
+            self._db.execute("BEGIN")
+            try:
+                self._db.execute("INSERT INTO suites VALUES (?,?,?,?,?,?,?)",
+                                 (sid, name, json.dumps(definition), "running", None, time.time(), None))
+                self._db.executemany(
+                    "INSERT INTO suite_cases (suite_id, idx, name, status) VALUES (?,?,?,'pending')",
+                    [(sid, i, n) for i, n in enumerate(case_names)])
+                self._db.execute("COMMIT")
+            except Exception:
+                self._db.execute("ROLLBACK")
+                raise
+        return sid
+
+    _CASE_FIELDS = {"status", "experiment_id", "run_id", "error", "baseline", "source", "delta_max",
+                    "seconds", "check_result"}
+
+    def update_suite_case(self, sid: str, idx: int, **fields) -> None:
+        assert set(fields) <= self._CASE_FIELDS, fields
+        if "error" in fields:
+            fields["error"] = json.dumps(fields["error"]) if fields["error"] else None
+        cols = ", ".join(f"{k}=?" for k in fields)
+        with self._lock:
+            self._db.execute(f"UPDATE suite_cases SET {cols} WHERE suite_id=? AND idx=?",
+                             (*fields.values(), sid, idx))
+
+    def cancel_pending_suite_cases(self, sid: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE suite_cases SET status='cancelled' "
+                             "WHERE suite_id=? AND status IN ('pending','running')", (sid,))
+
+    def finish_suite(self, sid: str, status: str, error: dict | None = None) -> None:
+        with self._lock:
+            self._db.execute("UPDATE suites SET status=?, error=?, finished_at=? WHERE id=?",
+                             (status, json.dumps(error) if error else None, time.time(), sid))
+
+    def suite(self, sid: str) -> dict:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM suites WHERE id=?", (sid,)).fetchone()
+            if row is None:
+                raise NotFound(f"Suite {sid} not found")
+            cases = self._db.execute(
+                "SELECT * FROM suite_cases WHERE suite_id=? ORDER BY idx", (sid,)).fetchall()
+        d = self._suite_row(row)
+        d["cases"] = [self._case_row(c) for c in cases]
+        return d
+
+    def suites(self, limit: int = 100) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM suites ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            counts = {r[0]: r for r in self._db.execute(
+                "SELECT suite_id, COUNT(*), SUM(status='ok'), SUM(status='error'), SUM(check_result='fail') "
+                "FROM suite_cases GROUP BY suite_id").fetchall()}
+        out = []
+        for r in rows:
+            d = self._suite_row(r)
+            d.pop("definition")
+            c = counts.get(d["id"])
+            d.update(n_cases=c[1] if c else 0, n_ok=(c[2] or 0) if c else 0,
+                     n_errors=(c[3] or 0) if c else 0, n_checks_failed=(c[4] or 0) if c else 0)
+            out.append(d)
+        return out
+
+    def delete_suite(self, sid: str) -> None:
+        self.suite(sid)
+        with self._lock:
+            self._db.execute("DELETE FROM suites WHERE id=?", (sid,))
+
+    @staticmethod
+    def _suite_row(r: sqlite3.Row) -> dict:
+        d = dict(r)
+        d["definition"] = json.loads(d["definition"])
+        d["error"] = json.loads(d["error"]) if d.get("error") else None
+        return d
+
+    @staticmethod
+    def _case_row(r: sqlite3.Row) -> dict:
+        d = dict(r)
+        d.pop("suite_id")
+        d["error"] = json.loads(d["error"]) if d.get("error") else None
+        return d
 
     @staticmethod
     def _ann_row(r: sqlite3.Row) -> dict:
