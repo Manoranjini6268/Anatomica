@@ -1,0 +1,14 @@
+{
+  "name": "Pythia-70m: capital of France vs Italy (resid_pre)",
+  "kind": "patching",
+  "model": "pythia-70m-deduped",
+  "device": "cpu",
+  "dtype": "float32",
+  "seed": 0,
+  "clean_prompt": "The capital of France is",
+  "corrupt_prompt": "The capital of Italy is",
+  "target": " Paris",
+  "alternative": " Rome",
+  "hook": "resid_pre",
+  "top_k": 10
+}
