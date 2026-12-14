@@ -26,7 +26,7 @@ v0.1 — first implementation of the PRD's P0 scope:
 | A6 | Experiment manager | done: SQLite registry, save/compare/cancel/export, `anatomica run` / `compare` / `reproduce` |
 | A7 | Resource manager | done: seq length, cache MB, queue, sweep cells, batch size, memory budget; cancellation frees cache; OOM errors explained |
 | A8 | Second model family | done: Pythia-70m (GPT-NeoX, rotary, parallel attention) verified against Hugging Face; `tests/test_model_compat.py` runs on every registry model |
-| A9 | Batch prompt suites | `anatomica suite` with aggregate stats; fixture suite + GPT-2 capitals builder |
+| A9 | Batch prompt suites | done: Suites page and `anatomica suite` share one runner; every case is a normal run linked from the suite; gap distribution, sanity checks, cancellation; fixture suite + 25-case GPT-2 capitals suite |
 | A10 | Circuit exploration | done: candidate heads (head patching + DLA), joint and leave-one-out head interventions, composition-ranked sender→receiver path patching, human annotations; never declares a circuit |
 
 ## Quick start
@@ -61,6 +61,19 @@ anatomica compare runs/flagship runs/other
 `run` prints a JSON summary and writes a bundle: `manifest.json` (configuration, provenance,
 metric definition, summary) plus one `.npy` per array (`delta`, `metric`, `target_logit`,
 `alternative_logit`, `top_ids`, `top_logits`, `logsumexp`, `input_ids`, `source_ids`).
+
+## Prompt suites
+
+A suite is JSON with `name`, `description`, `defaults` (any experiment config fields) and `cases`
+(each overrides the defaults, may set `name` and `expect: {"clean_gt_corrupt": true}`):
+
+```powershell
+anatomica suite examples/suites/gpt2_capitals.json
+```
+
+Or open **Suites** in the UI, load an example or a file, and run it. All cases are validated before the
+first one runs; each case becomes an ordinary experiment you can open, export and reproduce. The CLI
+exits non-zero if a case errors or a check fails.
 
 ## Experiment config
 
