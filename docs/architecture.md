@@ -19,6 +19,7 @@ flowchart TD
 |---|---|
 | `registry.py` | Allowlist of models, pinned commits, licence, RAM estimate (A1, A8) |
 | `adapter.py` | The only code touching model internals: tokenise, forward, logit lens, attention, patch/ablation sweeps |
+| `circuits.py` | Adapter-layer circuit primitives: head DLA, joint head interventions, composition scores, path patching |
 | `engine.py` | Executes one job kind on plain-dict payloads; owns the loaded model and a byte-bounded LRU tensor cache |
 | `executors.py` | `ProcessExecutor` (isolated `spawn` worker, crash detection + restart) and `InProcessExecutor` (tests/CLI) |
 | `jobs.py` | Bounded FIFO, one running job, cancellation, terminal states `completed`/`failed`/`cancelled` |
@@ -56,6 +57,8 @@ flowchart TD
 | GET | `/runs/{id}/tensor?name=&layer=&head=` | stored array slice; `name=attention` computes lazily |
 | GET | `/experiments/{id}/export` | zip bundle |
 | GET | `/compare?a=&b=` | reproducibility report |
+| GET/POST | `/experiments/{id}/annotations` | human notes on an experiment, run, head or path |
+| DELETE | `/annotations/{id}` | |
 | GET/PUT | `/settings`, GET `/system`, POST `/cleanup` | |
 
 ## Data model
@@ -64,4 +67,5 @@ flowchart TD
 `Experiment(id, configuration, status, seed, environment)` ·
 `Run(id, experiment_id, input_ids, baseline_metric, summary, provenance, artifact_refs)` ·
 `Intervention(run_id, layer, position|head, hook, source, metric_delta)` ·
-`Artifact(hash, shape, dtype, relative_path)`.
+`Artifact(hash, shape, dtype, relative_path)` ·
+`Annotation(experiment_id, run_id?, label, target, text)` — human-written, exported with the experiment.
