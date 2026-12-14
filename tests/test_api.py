@@ -121,3 +121,70 @@ def test_inspect_experiment(client):
     assert len(run["summary"]["lens_metric"]) == 3
     assert run["summary"]["lens_metric"][-1] == pytest.approx(run["baseline_metric"], abs=1e-4)
     json.dumps(run)
+
+
+CIRCUIT_CFG = {**PATCH_CFG, "kind": "circuit", "top_heads": 3, "max_edges": 4}
+
+
+def _run(client, cfg):
+    exp = client.post("/experiments", json=cfg).json()
+    job = client.post(f"/experiments/{exp['id']}/run").json()
+    client.get(f"/jobs/{job['id']}/events")
+    return client.get(f"/experiments/{exp['id']}").json(), job
+
+
+def test_circuit_experiment(client):
+    exp, job = _run(client, CIRCUIT_CFG)
+    assert exp["status"] == "completed", client.get(f"/jobs/{job['id']}").json()["error"]
+    run = client.get(f"/runs/{exp['runs'][0]['id']}").json()
+    s = run["summary"]
+    assert len(s["head_delta"]) == 2 and len(s["head_delta"][0]) == 4
+    assert len(s["heads"]) == 3 and s["selection"].startswith("top 3")
+    # Selected heads are the three largest |head patching delta|.
+    flat = sorted(((abs(v), (l, h)) for l, row in enumerate(s["head_delta"]) for h, v in enumerate(row)),
+                  reverse=True)
+    assert sorted(map(tuple, s["heads"])) == sorted(h for _, h in flat[:3])
+    assert s["joint"]["mode"] == "patch" and len(s["joint"]["leave_one_out"]) == 3
+    for e in s["edges"]:
+        assert e["sender"][0] < e["receiver"][0] and "path_delta" in e
+    assert "None of this establishes a circuit" in s["caveat"]
+    hd = client.get(f"/runs/{run['id']}/tensor", params={"name": "composition_v"}).json()
+    assert hd["shape"] == [2, 4, 2, 4]
+    paths = [i for i in client.get(f"/runs/{run['id']}/interventions").json()["interventions"]
+             if i["hook"].startswith("path:")]
+    assert len(paths) == len(s["edges"])
+
+
+def test_circuit_with_user_heads_and_zero_mode(client):
+    exp, _ = _run(client, {**CIRCUIT_CFG, "heads": [[0, 1], [1, 2]], "joint_mode": "zero"})
+    s = client.get(f"/runs/{exp['runs'][0]['id']}").json()["summary"]
+    assert s["selection"] == "user" and s["heads"] == [[0, 1], [1, 2]]
+    assert s["joint"]["mode"] == "zero"
+    bad, job = _run(client, {**CIRCUIT_CFG, "heads": [[9, 0]]})
+    assert bad["status"] == "failed" and bad["error"]["code"] == "invalid_input"
+
+
+def test_annotations_roundtrip_and_export(client):
+    import io
+    import zipfile
+
+    exp, _ = _run(client, CIRCUIT_CFG)
+    rid = exp["runs"][0]["id"]
+    url = f"/experiments/{exp['id']}/annotations"
+    a = client.post(url, json={"text": "L1H2 may move the country", "label": "hypothesis",
+                               "run_id": rid, "target": {"kind": "head", "layer": 1, "head": 2}})
+    assert a.status_code == 201
+    client.post(url, json={"text": "check with more prompts", "label": "todo"})
+    notes = client.get(url).json()["annotations"]
+    assert [n["label"] for n in notes] == ["hypothesis", "todo"]
+    assert notes[0]["target"] == {"kind": "head", "layer": 1, "head": 2}
+    assert client.post(url, json={"text": "", "label": "todo"}).status_code == 422
+    assert client.post(url, json={"text": "x", "label": "proof"}).status_code == 422
+
+    data = client.get(f"/experiments/{exp['id']}/export").content
+    manifest = json.loads(zipfile.ZipFile(io.BytesIO(data)).read("manifest.json"))
+    assert [n["text"] for n in manifest["annotations"]][0] == "L1H2 may move the country"
+
+    assert client.delete(f"/annotations/{notes[1]['id']}").status_code == 200
+    assert len(client.get(url).json()["annotations"]) == 1
+    assert client.delete(f"/annotations/{notes[1]['id']}").status_code == 404
