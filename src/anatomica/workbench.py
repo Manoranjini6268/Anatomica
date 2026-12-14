@@ -44,6 +44,13 @@ class Workbench:
         self.loaded: dict | None = None
         self._worker_status: dict | None = None
         self._suites: dict[str, SuiteRunner] = {}
+        self.scheduler.listeners.append(self._on_job_finished)
+
+    def _on_job_finished(self, job: Job) -> None:
+        if (job.error or {}).get("code") == "worker_crashed":
+            # The restarted worker holds no model and no cache.
+            self.loaded = None
+            self._worker_status = None
 
     def close(self) -> None:
         for runner in list(self._suites.values()):
