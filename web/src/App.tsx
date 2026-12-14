@@ -5,6 +5,7 @@ import TokenLens from "./pages/TokenLens";
 import Attention from "./pages/Attention";
 import InterventionLab from "./pages/InterventionLab";
 import Circuits from "./pages/Circuits";
+import Suites from "./pages/Suites";
 import Compare from "./pages/Compare";
 import SettingsPage from "./pages/Settings";
 
@@ -14,6 +15,7 @@ const ROUTES = [
   { id: "attention", label: "Attention", el: Attention },
   { id: "lab", label: "Intervention lab", el: InterventionLab },
   { id: "circuits", label: "Circuits", el: Circuits },
+  { id: "suites", label: "Suites", el: Suites },
   { id: "compare", label: "Compare", el: Compare },
   { id: "settings", label: "Settings", el: SettingsPage },
 ] as const;
