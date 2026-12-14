@@ -77,8 +77,10 @@ REGISTRY: dict[str, ModelSpec] = {
             n_heads=8,
             d_model=512,
             n_ctx=2048,
-            status="experimental",
-            notes="Second family (A8). Parallel attention+MLP; adapter tests pending a real-model run.",
+            notes=(
+                "Second family (A8): GPT-NeoX with rotary embeddings and parallel attention+MLP. "
+                "CPU verified against the Hugging Face implementation (tests/test_model_compat.py)."
+            ),
         ),
         ModelSpec(
             id="fixture-tiny",
