@@ -18,14 +18,14 @@ v0.1 — first implementation of the PRD's P0 scope:
 
 | ID | Requirement | State |
 |---|---|---|
-| A1 | Model registry, pinned revisions, device selection | done (GPT-2 small, fixture; hash, dtype, layers, licence, RAM estimate) |
+| A1 | Model registry, pinned revisions, device selection | done (GPT-2 small, Pythia-70m, fixture; hash, dtype, layers, licence, RAM estimate) |
 | A2 | Token inspector and forward pass | done, tested against direct model calls |
 | A3 | Layerwise logit lens | done, final row tested equal to model logits |
 | A4 | Attention explorer | done, lazy per-layer load with LRU cache, causal mask shown as n/a |
 | A5 | Activation patching and zero ablation | done for `resid_pre`, `attn_out`, `mlp_out`, per-head `z`; alignment check; bounded batched sweep with progress |
 | A6 | Experiment manager | done: SQLite registry, save/compare/cancel/export, `anatomica run` / `compare` / `reproduce` |
 | A7 | Resource manager | done: seq length, cache MB, queue, sweep cells, batch size, memory budget; cancellation frees cache; OOM errors explained |
-| A8 | Second model family | Pythia-70m registered as *experimental*; real-model adapter tests still to run |
+| A8 | Second model family | done: Pythia-70m (GPT-NeoX, rotary, parallel attention) verified against Hugging Face; `tests/test_model_compat.py` runs on every registry model |
 | A9 | Batch prompt suites | `anatomica suite` with aggregate stats; fixture suite + GPT-2 capitals builder |
 | A10 | Circuit exploration | not started |
 
@@ -83,8 +83,12 @@ metric definition, summary) plus one `.npy` per array (`delta`, `metric`, `targe
 ## Tests
 
 ```bash
-pytest -q
+pytest -q                                   # fixture model, no downloads
+ANATOMICA_SMOKE=1 pytest tests/test_model_compat.py tests/test_gpt2_smoke.py   # real models
 ```
+
+`test_model_compat.py` runs the same checks on every real model in the registry and compares
+log-probabilities and the logit-difference metric with the original Hugging Face implementation.
 
 CI uses a deterministic 2-layer fixture model, so no weights are downloaded. Tests compare top-k,
 logit lens and attention against direct TransformerLens calls, check that an identity patch has
