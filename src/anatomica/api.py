@@ -14,8 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from . import METRIC_DEFINITION, __version__
 from .errors import AnatomicaError
 from .jobs import TERMINAL
-from .schemas import (AttentionRequest, DecodeRequest, ExperimentConfig, LoadModelRequest,
-                      PromptRequest, SettingsUpdate)
+from .schemas import (AnnotationCreate, AttentionRequest, DecodeRequest, ExperimentConfig,
+                      LoadModelRequest, PromptRequest, SettingsUpdate)
 from .settings import Settings
 from .workbench import Workbench
 
@@ -133,6 +133,20 @@ def create_app(settings: Settings | None = None, isolated_worker: bool = True,
         filename, data = wb().export(eid, run_id)
         return Response(content=data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @app.get("/experiments/{eid}/annotations")
+    def list_annotations(eid: str):
+        wb().store.experiment(eid)
+        return {"annotations": wb().store.annotations(eid)}
+
+    @app.post("/experiments/{eid}/annotations", status_code=201)
+    def add_annotation(eid: str, body: AnnotationCreate):
+        return wb().store.add_annotation(eid, body.text, body.label, body.run_id, body.target)
+
+    @app.delete("/annotations/{aid}")
+    def delete_annotation(aid: str):
+        wb().store.delete_annotation(aid)
+        return {"deleted": aid}
 
     # --------------------------------------------------------------- jobs
     @app.get("/jobs")
