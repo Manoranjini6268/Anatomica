@@ -52,6 +52,14 @@ equals that head's patching cell; zero mode equals the zero-ablation sweep; join
 hand-written hooks; identical runs give zero path effect; path patching equals a hand-written
 split-QKV hook and leaves the model unchanged afterwards; backward edges are rejected.
 
+## Prompt suites (A9)
+
+Each case is a normal experiment. Per case the suite records the corrupted metric (baseline), the clean
+metric and their gap, the largest single-cell patching Δ, and an optional sanity check
+(`clean_gt_corrupt`: is the clean metric above the corrupted one). Aggregates are mean, median, min,
+max and 10th/90th percentiles over completed cases only; errored and cancelled cases are counted, never
+averaged in. A passing check says the prompts behave as intended for this model, nothing about mechanisms.
+
 ## Logit lens
 
 Row *i* (< n_layers) decodes `blocks.i.hook_resid_pre` through `ln_final` and the unembedding. The last
