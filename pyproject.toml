@@ -41,16 +41,14 @@ anatomica = "anatomica.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/anatomica"]
 
-# The wheel carries the built UI and the example suites, so `pip install anatomica` then
-# `anatomica serve` works without Node. Build the UI first (cd web && npm ci && npm run build).
-[tool.hatch.build.targets.wheel.force-include]
-"web/dist" = "anatomica/_web"
-"examples/suites" = "anatomica/_examples/suites"
+# Release wheels carry the built UI and the example suites (see hatch_build.py), so
+# `pip install anatomica` then `anatomica serve` works without Node. Editable installs do not.
+[tool.hatch.build.targets.wheel.hooks.custom]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "web/src", "web/index.html", "web/package.json", "web/package-lock.json",
            "web/tsconfig.json", "web/vite.config.ts", "examples", "tests", "docs", "scripts",
-           "README.md", "LICENSE", "CHANGELOG.md", "requirements-lock.txt"]
+           "README.md", "LICENSE", "CHANGELOG.md", "requirements-lock.txt", "hatch_build.py"]
 # web/dist is git-ignored; ship it in the sdist so a wheel can be built from it without Node.
 artifacts = ["web/dist/**"]
 
