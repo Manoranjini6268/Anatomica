@@ -241,6 +241,8 @@ class Engine:
             raise Cancelled("Cancelled before start")
         if cfg.kind == "inspect":
             result = self._inspect(adapter, cfg, progress)
+        elif cfg.kind == "circuit":
+            result = self._circuit(adapter, cfg, progress, cancelled)
         else:
             result = self._sweep(adapter, cfg, progress, cancelled)
         result["provenance"] = self.provenance(adapter, cfg.seed)
@@ -352,6 +354,114 @@ class Engine:
         return {
             "input_ids": target_ids,
             "baseline_metric": res["base_metric"],
+            "summary": summary,
+            "artifacts": artifacts,
+            "interventions": interventions,
+        }
+
+    def _circuit(self, adapter: ModelAdapter, cfg: ExperimentConfig, progress: Progress,
+                 cancelled: IsCancelled) -> dict:
+        """Candidate heads -> joint intervention -> candidate edges -> path patching (A10)."""
+        from . import circuits
+
+        t = adapter.single_token_id(cfg.target)
+        a = adapter.single_token_id(cfg.alternative)
+        clean = adapter.tokenize(cfg.clean_prompt, cfg.prepend_bos)
+        corrupt = adapter.tokenize(cfg.corrupt_prompt, cfg.prepend_bos)
+        alignment = adapter.alignment(adapter.tokens(clean), adapter.tokens(corrupt))
+        n_edges = cfg.max_edges
+        if adapter.n_layers * adapter.n_heads + 3 * n_edges > self.settings.max_sweep_cells:
+            raise ResourceLimit("Circuit run exceeds max_sweep_cells; lower max_edges or raise the limit.")
+        total_steps = adapter.n_layers * adapter.n_heads + 3
+
+        def sweep_progress(done: int, total: int, msg: str) -> None:
+            progress(done, total_steps, f"head patching {msg}")
+
+        # 1. Per-head patching effect (clean -> corrupted), all positions.
+        sweep = adapter.patch_sweep(corrupt, t, a, "z", source_ids=clean, k=min(cfg.top_k, 10),
+                                    batch_size=self.settings.patch_batch_size,
+                                    progress=sweep_progress, cancelled=cancelled)
+        head_delta = sweep["delta"]
+        step = adapter.n_layers * adapter.n_heads
+
+        # 2. Descriptive direct logit attribution on both runs.
+        progress(step, total_steps, "direct logit attribution")
+        dla_clean = circuits.head_dla(adapter, clean, t, a)
+        dla_corrupt = circuits.head_dla(adapter, corrupt, t, a)
+
+        # 3. Heads to study: user-chosen, else the largest |patch effect|.
+        if cfg.heads:
+            heads = circuits._check_heads(adapter, cfg.heads)
+            selection = "user"
+        else:
+            order = np.argsort(-np.abs(head_delta), axis=None)[: cfg.top_heads]
+            heads = sorted((int(i // adapter.n_heads), int(i % adapter.n_heads)) for i in order)
+            selection = f"top {cfg.top_heads} by |head patching delta|"
+        progress(step + 1, total_steps, "joint intervention")
+        if cfg.joint_mode == "patch":
+            joint = circuits.joint_head_intervention(adapter, corrupt, clean, heads, t, a)
+        else:
+            joint = circuits.joint_head_intervention(adapter, clean, None, heads, t, a)
+
+        # 4. Candidate edges ranked by weight composition, each tested by one path patch.
+        progress(step + 2, total_steps, "candidate paths")
+        edges = circuits.candidate_edges(adapter, heads, n_edges)
+        if edges:
+            patched = circuits.path_patch(
+                adapter, corrupt, clean,
+                [((e["sender"][0], e["sender"][1]), (e["receiver"][0], e["receiver"][1]), e["channel"])
+                 for e in edges], t, a, cancelled=cancelled)
+            for e, p in zip(edges, patched):
+                e["path_metric"] = p["metric"]
+                e["path_delta"] = p["delta"]
+        comp = circuits.composition_scores(adapter)
+        progress(total_steps, total_steps, "done")
+
+        artifacts = {
+            "head_delta": self.store.put(head_delta),
+            "dla_clean": self.store.put(dla_clean),
+            "dla_corrupt": self.store.put(dla_corrupt),
+            "composition_q": self.store.put(comp["q"]),
+            "composition_k": self.store.put(comp["k"]),
+            "composition_v": self.store.put(comp["v"]),
+            "input_ids": self.store.put(np.array(corrupt, dtype=np.int32)),
+            "source_ids": self.store.put(np.array(clean, dtype=np.int32)),
+        }
+        interventions = [
+            {"layer": layer, "position": None, "head": head, "hook": "z", "source": "clean",
+             "metric_delta": float(head_delta[layer, head])}
+            for layer in range(adapter.n_layers) for head in range(adapter.n_heads)
+        ] + [
+            {"layer": e["receiver"][0], "position": None, "head": e["receiver"][1],
+             "hook": f"path:{e['channel']}:L{e['sender'][0]}H{e['sender'][1]}",
+             "source": "clean", "metric_delta": e["path_delta"]}
+            for e in edges
+        ]
+        summary = {
+            "tokens": adapter.tokens(corrupt),
+            "source_tokens": adapter.tokens(clean),
+            "alignment": alignment,
+            "target": {"text": cfg.target, "id": t},
+            "alternative": {"text": cfg.alternative, "id": a},
+            "n_layers": adapter.n_layers,
+            "n_heads": adapter.n_heads,
+            "base_metric": sweep["base_metric"],
+            "source_metric": sweep["source_metric"],
+            "head_delta": head_delta.round(5).tolist(),
+            "dla_clean": dla_clean.round(5).tolist(),
+            "dla_corrupt": dla_corrupt.round(5).tolist(),
+            "selection": selection,
+            "heads": [list(h) for h in heads],
+            "joint": joint,
+            "edges": edges,
+            "caveat": (
+                "Candidates only. Head effects and path deltas are single interventions on this prompt "
+                "pair; DLA and composition scores are descriptive. None of this establishes a circuit."
+            ),
+        }
+        return {
+            "input_ids": corrupt,
+            "baseline_metric": sweep["base_metric"],
             "summary": summary,
             "artifacts": artifacts,
             "interventions": interventions,
