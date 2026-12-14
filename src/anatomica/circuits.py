@@ -60,9 +60,11 @@ def head_dla(adapter: ModelAdapter, ids: Sequence[int], t: int, a: int) -> np.nd
     stack = []
     for layer in range(adapter.n_layers):
         z = cache[f"blocks.{layer}.attn.hook_z"]  # [1, pos, H, dh]
-        out = torch.einsum("bphd,hdm->hbpm", z, model.W_O[layer])  # [H, 1, pos, d_model]
+        z_last = z[:, -1]  # [1, H, dh]; final position only
+        out = torch.einsum("bhd,hdm->hbm", z_last, model.W_O[layer])  # [H, 1, d_model]
         stack.append(out)
-    stack_t = torch.cat(stack, dim=0)  # [L*H, 1, pos, d]
+    stack_t = torch.cat(stack, dim=0)  # [L*H, 1, d]
+    # pos_slice only slices the LN scale; the stack must already be at the final position.
     normed = cache.apply_ln_to_stack(stack_t, layer=None, pos_slice=-1)  # [L*H, 1, d]
     direction = (model.W_U[:, t] - model.W_U[:, a]).to(normed.dtype)
     dla = (normed[:, 0] @ direction).float().cpu().numpy()
