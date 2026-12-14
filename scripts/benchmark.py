@@ -2,8 +2,8 @@
 
     python scripts/benchmark.py [--model gpt2-small] [--repeats 5]
 
-Reports cold model load, 64-token baseline (forward + logit lens) and a 12-layer x 16-position
-resid_pre patch sweep, each as p50/p95 over repeats, plus peak process RSS.
+Reports cold model load, 64-token baseline (forward + logit lens) and an all-layers x 16-position
+resid_pre patch sweep (12 x 16 for GPT-2 small), each as p50/p95 over repeats, plus peak process RSS.
 """
 
 import argparse
@@ -67,7 +67,7 @@ def main() -> None:
         "model": args.model,
         "cold_load_s": round(load_s, 2),
         "baseline_64_tokens_s": {"p50": pct(base, 50), "p95": pct(base, 95), "n": len(base)},
-        "sweep_12x16_s": {"p50": pct(sweep, 50), "p95": pct(sweep, 95), "n": len(sweep),
+        "sweep_layers_x16_s": {"p50": pct(sweep, 50), "p95": pct(sweep, 95), "n": len(sweep),
                           "cells": adapter.n_layers * len(clean)},
         "rss_mb": round(proc.memory_info().rss / 2**20),
     }, indent=2))
