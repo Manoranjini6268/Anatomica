@@ -29,12 +29,14 @@ export function PathGraph({
   const byLayer = new Map(layers.map((l) => [l, heads.filter((h) => h[0] === l).sort((a, b) => a[1] - b[1])]));
   const maxRows = Math.max(1, ...[...byLayer.values()].map((v) => v.length));
   const width = Math.max(320, layers.length * colW + 40);
-  const height = maxRows * rowH + 70;
+  // Stagger alternate layers so edges between collinear nodes stay distinguishable.
+  const stagger = rowH * 0.6;
+  const height = maxRows * rowH + 70 + stagger;
   const pos = new Map<string, [number, number]>();
   layers.forEach((l, i) => {
     const col = byLayer.get(l)!;
     col.forEach((h, j) => {
-      const y = 40 + (j + (maxRows - col.length) / 2) * rowH + rowH / 2;
+      const y = 40 + (j + (maxRows - col.length) / 2) * rowH + rowH / 2 + (i % 2 ? stagger : 0);
       pos.set(`${h[0]}.${h[1]}`, [40 + i * colW + colW / 2 - 20, y]);
     });
   });
@@ -42,8 +44,9 @@ export function PathGraph({
 
   if (!heads.length) return <p className="muted">No heads selected.</p>;
   return (
-    <svg width={width} height={height} role="img" aria-label={`Candidate paths among ${heads.length} heads across ${nLayers} layers`}
-      style={{ maxWidth: "100%" }}>
+    <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img"
+      aria-label={`Candidate paths among ${heads.length} heads across ${nLayers} layers`}
+      style={{ maxWidth: width, display: "block" }}>
       {layers.map((l, i) => (
         <text key={l} x={40 + i * colW + colW / 2 - 20} y={20} textAnchor="middle" className="graph-layer">layer {l}</text>
       ))}
