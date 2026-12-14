@@ -23,6 +23,14 @@ Other observations:
 * `anatomica reproduce` on the flagship bundle: status `reproduced`, all float arrays within atol/rtol 1e-4,
   integer arrays identical; 27 s wall-clock including Python start-up and model load.
 
+## Circuit exploration (GPT-2 small)
+
+Default circuit run on the flagship pair (144-head patching sweep, DLA on both runs, 6-head joint
+intervention with leave-one-out, 12 path patches): 30 s in the UI including a fresh worker loading GPT-2.
+Composition scores for all 144 × 144 head pairs × 3 channels: 1.15 s with the d_head-space
+implementation versus ~183 s with TransformerLens `all_composition_scores` (measured while another
+GPT-2 job shared the CPU).
+
 ## Pythia-70m-deduped (same machine and method)
 
 | Measure | Result |
