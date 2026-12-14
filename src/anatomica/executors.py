@@ -7,6 +7,7 @@ event types ``started``, ``progress``, ``result`` and ``error``.
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import queue
 import threading
 import traceback
@@ -78,11 +79,34 @@ class InProcessExecutor:
 
 
 # ------------------------------------------------------------------ worker process
-def _worker_main(settings_json: str, req_q, evt_q, cancel_q) -> None:  # pragma: no cover
+def _parent_alive(parent_pid: int) -> bool:
+    try:
+        import psutil
+
+        return psutil.pid_exists(parent_pid)
+    except Exception:  # pragma: no cover - psutil missing: assume alive
+        return True
+
+
+def _worker_main(settings_json: str, req_q, evt_q, cancel_q, parent_pid: int) -> None:  # pragma: no cover
+    import os
+
     from .engine import Engine
 
     engine = Engine(Settings.model_validate_json(settings_json))
     cancelled: set[str] = set()
+    last_check = [0.0]
+
+    def orphaned() -> bool:
+        # A hard-killed server cannot stop its worker; the worker notices and exits instead of
+        # holding a model in memory forever.
+        import time as _t
+
+        now = _t.monotonic()
+        if now - last_check[0] < 1.0:
+            return False
+        last_check[0] = now
+        return not _parent_alive(parent_pid)
 
     def drain() -> None:
         while True:
@@ -92,6 +116,8 @@ def _worker_main(settings_json: str, req_q, evt_q, cancel_q) -> None:  # pragma:
                 return
 
     def is_cancelled(job_id: str) -> bool:
+        if orphaned():
+            os._exit(3)
         drain()
         return job_id in cancelled
 
@@ -99,7 +125,12 @@ def _worker_main(settings_json: str, req_q, evt_q, cancel_q) -> None:  # pragma:
         evt_q.put((job_id, event))
 
     while True:
-        item = req_q.get()
+        try:
+            item = req_q.get(timeout=1.0)
+        except queue.Empty:
+            if orphaned():
+                os._exit(3)
+            continue
         if item is None:
             return
         job_id, kind, payload = item
@@ -126,7 +157,7 @@ class ProcessExecutor:
         self._cancel = self._ctx.Queue()
         self._proc = self._ctx.Process(
             target=_worker_main,
-            args=(self.settings.model_dump_json(), self._req, self._evt, self._cancel),
+            args=(self.settings.model_dump_json(), self._req, self._evt, self._cancel, os.getpid()),
             daemon=True,
             name="anatomica-inference-worker",
         )
