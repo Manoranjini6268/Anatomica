@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 import time
@@ -51,7 +52,9 @@ def _run_config(wb, config_dict: dict, quiet: bool = False):
     t0 = time.perf_counter()
     job = wb.run_experiment(exp["id"])
     try:
-        job = _wait(wb, job, quiet)
+        # Libraries print notices to stdout; keep stdout clean for the JSON report.
+        with contextlib.redirect_stdout(sys.stderr):
+            job = _wait(wb, job, quiet)
     except KeyboardInterrupt:
         wb.scheduler.cancel(job.id)
         wb.scheduler.wait(job.id, timeout=30)

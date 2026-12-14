@@ -78,7 +78,9 @@ class ModelAdapter:
         if dtype not in DTYPES:
             raise InvalidInput(f"Unsupported dtype '{dtype}'. Choose one of {list(DTYPES)}")
         if spec.source == "fixture":
-            model = build_fixture_model(seed=0, device=device).to(DTYPES[dtype])
+            model = build_fixture_model(seed=0, device=device)
+            if dtype != "float32":
+                model = model.to(DTYPES[dtype])
             return cls(spec, model, FixtureTokenizer(), device, dtype, "fixture", max_seq_len)
 
         if allow_remote_code:
