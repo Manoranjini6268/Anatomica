@@ -197,3 +197,43 @@ test("circuits: candidates, joint intervention, paths and annotations", async ({
   await expect(page.getByLabel("Annotations").getByText("the remaining heads carry most of the effect")).toBeVisible();
   await expect(page.getByLabel("Annotations").locator(".badge.note-hypothesis")).toBeVisible();
 });
+
+test("suites: validate, run, aggregate and open a case run", async ({ page }) => {
+  await open(page, "suites");
+  const editor = page.getByLabel(/Suite definition/);
+  await expect(editor).toHaveValue(/fixture-sanity/); // example preloaded
+  const suite = {
+    name: "e2e suite",
+    defaults: { kind: "patching", model: "fixture-tiny", hook: "resid_pre", seed: 0 },
+    cases: [
+      { name: "France", clean_prompt: "the capital of France is", corrupt_prompt: "the capital of Italy is",
+        target: "Paris", alternative: "Rome", expect: { clean_gt_corrupt: true } },
+      { name: "Japan", clean_prompt: "the capital of Japan is", corrupt_prompt: "the capital of Egypt is",
+        target: "Tokyo", alternative: "Cairo" },
+      { name: "two-token target", clean_prompt: "the capital of France is", corrupt_prompt: "the capital of Italy is",
+        target: "New York", alternative: "Rome" },
+    ],
+  };
+
+  // Broken JSON and invalid cases are rejected before anything runs.
+  await editor.fill("{ not json");
+  await page.getByRole("button", { name: "Run suite" }).click();
+  await expect(page.getByText(/does not parse/)).toBeVisible();
+  await editor.fill(JSON.stringify({ ...suite, cases: [...suite.cases, { kind: "bogus" }] }));
+  await page.getByRole("button", { name: "Run suite" }).click();
+  await expect(page.getByText(/Case 4/)).toBeVisible();
+
+  await editor.fill(JSON.stringify(suite));
+  await page.getByRole("button", { name: "Run suite" }).click();
+  await expect(page.getByRole("heading", { name: /e2e suite/ }).locator(".badge.completed")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".tile", { hasText: "cases completed" })).toContainText("2 / 3");
+  await expect(page.locator(".tile", { hasText: "cases completed" })).toContainText("1 error");
+  await expect(page.getByRole("img", { name: /gap for 2 cases/ })).toBeVisible();
+  const cases = page.getByRole("table", { name: "Suite cases" });
+  await expect(cases.locator("tbody tr", { hasText: "two-token target" })).toContainText(/single token|invalid_input/);
+  await expect(page.getByRole("row", { name: /e2e suite/ })).toBeVisible(); // saved list
+
+  await page.getByRole("button", { name: "Open run for France" }).click();
+  await expect(page).toHaveURL(/#\/lab\?experiment=exp_/);
+  await expect(page.getByLabel("Clean prompt")).toHaveValue("the capital of France is");
+});
