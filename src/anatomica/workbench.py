@@ -14,6 +14,7 @@ from .registry import REGISTRY, get_spec
 from .schemas import ExperimentConfig
 from .settings import Settings
 from .store import Store
+from .suites import SuiteDefinition, SuiteRunner, aggregate, expand
 
 SYNC_TIMEOUT = 600.0
 
@@ -42,8 +43,12 @@ class Workbench:
         )
         self.loaded: dict | None = None
         self._worker_status: dict | None = None
+        self._suites: dict[str, SuiteRunner] = {}
 
     def close(self) -> None:
+        for runner in list(self._suites.values()):
+            runner.cancel()
+            runner.thread.join(timeout=30)
         self.scheduler.shutdown()
         self.store.close()
 
@@ -201,3 +206,40 @@ class Workbench:
         if head is not None:
             arr = arr[head]
         return {"name": name, "shape": list(arr.shape), "dtype": str(arr.dtype), "data": arr.tolist()}
+
+    # ---------------------------------------------------------------- suites
+    def start_suite(self, definition: dict) -> dict:
+        """Validate every case, record the suite, then run cases one by one in the background."""
+        if self._suites:
+            raise InvalidInput("A suite is already running; cancel it or wait for it to finish.")
+        defn = SuiteDefinition(**definition)
+        cases = expand(defn)
+        for _, config, _ in cases:
+            get_spec(config.model)
+        sid = self.store.create_suite(defn.name, defn.model_dump(mode="json"), [n for n, _, _ in cases])
+        runner = SuiteRunner(self, sid, cases)
+        self._suites[sid] = runner
+        runner.start()
+        return self.suite(sid)
+
+    def suite(self, sid: str) -> dict:
+        d = self.store.suite(sid)
+        d["aggregate"] = aggregate(d["cases"])
+        return d
+
+    def cancel_suite(self, sid: str) -> dict:
+        self.store.suite(sid)
+        runner = self._suites.get(sid)
+        if runner is None:
+            raise InvalidInput(f"Suite {sid} is not running")
+        runner.cancel()
+        return self.suite(sid)
+
+    def wait_suite(self, sid: str, timeout: float | None = None) -> dict:
+        runner = self._suites.get(sid)
+        if runner is not None:
+            runner.thread.join(timeout)
+        return self.suite(sid)
+
+    def _suite_finished(self, sid: str) -> None:
+        self._suites.pop(sid, None)
