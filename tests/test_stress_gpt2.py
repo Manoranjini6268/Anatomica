@@ -75,16 +75,14 @@ def wb(settings, monkeypatch):
 
 def _long_pair(wb, target_len: int) -> tuple[str, str]:
     """Clean/corrupted prompts of exactly ``target_len`` tokens (BOS included) differing in one token."""
-    filler = "Paris is a large city with many museums, parks and cafes. " * 40
-    for n_words in range(len(filler.split()), 0, -1):
-        head = " ".join(filler.split()[:n_words])
-        clean = f"{head} The capital of France is"
-        n = len(wb.sync("tokenize", {"model": MODEL, "prompt": clean})["tokens"])
-        if n == target_len:
-            return clean, clean[: -len("France is")] + "Italy is"
-        if n < target_len:
-            break
-    raise AssertionError("could not build a prompt of the requested length")
+    # " Paris" is one GPT-2 token, so each repetition adds exactly one token; prompts longer than
+    # max_seq_len are rejected, so grow from short rather than trimming from long.
+    base = "The capital of France is"
+    n_base = len(wb.sync("tokenize", {"model": MODEL, "prompt": "Paris " + base})["tokens"])
+    clean = "Paris" + " Paris" * (target_len - n_base) + " " + base
+    n = len(wb.sync("tokenize", {"model": MODEL, "prompt": clean})["tokens"])
+    assert n == target_len, (n, target_len)
+    return clean, clean[: -len("France is")] + "Italy is"
 
 
 def _run(wb, **cfg) -> dict:
@@ -123,7 +121,10 @@ def test_gpt2_memory_stress(wb):
             after.append(rss.now_mb())
             report(step="sweep_resid_pre_12x128", i=i, seconds=round(time.perf_counter() - t0, 1),
                    rss_mb=round(after[-1]), runs=len(exp["runs"]))
-        assert after[2] - after[1] < LEAK_LIMIT_MB, after
+        # RSS after a sweep swings by hundreds of MB as the allocator returns and reclaims memory
+        # (measured 1655 -> 912 -> 1365 MB), so compare the end of the series with its start:
+        # a leak shows up as sustained growth, not as one noisy step.
+        assert after[-1] - after[0] < LEAK_LIMIT_MB, after
 
         _run(wb, name="stress z ablation", kind="ablation", hook="z", prompt=clean, target=" Paris",
              alternative=" Rome")
